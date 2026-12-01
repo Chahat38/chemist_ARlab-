@@ -25,6 +25,16 @@ class LabAudioEngine {
     return this.muted;
   }
 
+  public haptic(pattern: number | number[]): void {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch {
+      // Ignore on unsupported browsers
+    }
+  }
+
   /** Crisp two-tone WebAudio chime when an apparatus snaps into place */
   public playSuccess(): void {
     const ctx = this.ensureContext();

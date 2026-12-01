@@ -17,7 +17,7 @@ function bootstrap(): void {
     throw new Error('Required DOM mount nodes are missing in index.html.');
   }
 
-  const { renderer, isSoftwareGl, envTexture } = createLabRenderer(webglHost);
+  const { renderer, isSoftwareGl, isMobile, envTexture } = createLabRenderer(webglHost);
 
   renderer.domElement.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
@@ -25,7 +25,7 @@ function bootstrap(): void {
 
   const materials = createLabMaterials(
     isSoftwareGl,
-    renderer.capabilities.getMaxAnisotropy()
+    Math.min(renderer.capabilities.getMaxAnisotropy(), isMobile ? 4 : 16)
   );
 
   let overlayUI: AROverlayUI;
@@ -44,7 +44,7 @@ function bootstrap(): void {
 
   let xrSupported = false;
 
-  const xrManager = new XRSceneManager(renderer, isSoftwareGl, envTexture, engine, {
+  const xrManager = new XRSceneManager(renderer, isSoftwareGl, isMobile, envTexture, engine, {
     onSurfaceStateChange: (ready) => {
       overlayUI.setSurfaceReady(ready);
     },

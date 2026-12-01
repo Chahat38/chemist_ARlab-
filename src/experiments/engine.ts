@@ -15,9 +15,15 @@ export interface EngineCallbacks {
   onWarningHint: (message: string) => void;
 }
 
-const _tmpVec = new THREE.Vector3();
 const _fromColor = new THREE.Color();
 const _toColor = new THREE.Color();
+const _guideSize = new THREE.Vector3();
+const _guideCenter = new THREE.Vector3();
+
+interface PooledFloatingLabel {
+  data: FloatingLabelData;
+  worldPos: THREE.Vector3;
+}
 
 export class ExperimentEngine {
   public readonly labRoot = new THREE.Group();
@@ -32,6 +38,10 @@ export class ExperimentEngine {
 
   private config!: ExperimentConfig;
   private instances = new Map<string, ApparatusInstance>();
+  private hitProxiesCache: THREE.Object3D[] = [];
+  private floatingLabelsPool = new Map<string, PooledFloatingLabel>();
+  private readonly activeLabelsBuf: FloatingLabelData[] = [];
+
   private stepIndex = 0;
   private completed = false;
   private reactionActive = false;
@@ -90,6 +100,7 @@ export class ExperimentEngine {
       this.apparatusContainer.add(inst.group);
     }
 
+    this.rebuildHitProxiesCache();
     this.syncStepGuide();
     this.callbacks.onStateChange();
   }
@@ -104,11 +115,25 @@ export class ExperimentEngine {
       inst.group.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
-          mesh.geometry.dispose();
+          if (!mesh.userData?.sharedGeo && !mesh.geometry?.userData?.sharedGeo) {
+            mesh.geometry.dispose();
+          }
         }
       });
     }
     this.instances.clear();
+    this.hitProxiesCache.length = 0;
+    this.floatingLabelsPool.clear();
+    this.activeLabelsBuf.length = 0;
+  }
+
+  private rebuildHitProxiesCache(): void {
+    this.hitProxiesCache.length = 0;
+    for (const inst of this.instances.values()) {
+      if (inst.spec.draggable && !inst.placed) {
+        this.hitProxiesCache.push(inst.hitProxy);
+      }
+    }
   }
 
   public restart(): void {
@@ -140,13 +165,7 @@ export class ExperimentEngine {
   }
 
   public getHitProxies(): THREE.Object3D[] {
-    const list: THREE.Object3D[] = [];
-    for (const inst of this.instances.values()) {
-      if (inst.spec.draggable && !inst.placed) {
-        list.push(inst.hitProxy);
-      }
-    }
-    return list;
+    return this.hitProxiesCache;
   }
 
   public getApparatusInstance(id: string): ApparatusInstance | undefined {
@@ -191,6 +210,7 @@ export class ExperimentEngine {
     if (step.dragApparatusId !== id) {
       inst.shakeTimer = 0.45;
       labAudio.playError();
+      labAudio.haptic(35);
       const targetInst = step.dragApparatusId ? this.instances.get(step.dragApparatusId) : undefined;
       this.callbacks.onWarningHint(
         targetInst
@@ -209,6 +229,7 @@ export class ExperimentEngine {
 
     if (dist <= snapRadius || horizDist <= snapRadius * 0.92) {
       inst.placed = true;
+      this.rebuildHitProxiesCache();
       inst.snapAnim = {
         from: inst.group.position.clone(),
         to: inst.targetPos.clone(),
@@ -226,10 +247,12 @@ export class ExperimentEngine {
 
       if (inst.spec.kind === 'matchbox') {
         labAudio.playIgnition();
+        labAudio.haptic([16, 28, 22]);
         this.flameEffect.setActive(true);
         this.matchReturnTimer = 0.65;
       } else {
         labAudio.playSuccess();
+        labAudio.haptic([12, 22, 14]);
       }
 
       if (step.flameColor !== undefined) {
@@ -255,6 +278,7 @@ export class ExperimentEngine {
       if (!nextStep) {
         this.completed = true;
         labAudio.playComplete();
+        labAudio.haptic([18, 35, 28]);
       }
 
       this.syncStepGuide();
@@ -264,13 +288,20 @@ export class ExperimentEngine {
 
     inst.shakeTimer = 0.45;
     labAudio.playError();
+    labAudio.haptic(30);
     this.callbacks.onWarningHint('Drop it inside the glowing teal destination box.');
     return 'miss';
   }
 
   private activateReactionEffects(): void {
     this.reactionActive = true;
-    const hasFlame = Array.from(this.instances.values()).some((i) => i.flameAnchor);
+    let hasFlame = false;
+    for (const inst of this.instances.values()) {
+      if (inst.flameAnchor) {
+        hasFlame = true;
+        break;
+      }
+    }
     if (hasFlame && this.config.id !== 'magnetic-separation' && this.config.id !== 'mixing-liquids') {
       this.flameEffect.setActive(true);
     }
@@ -298,20 +329,22 @@ export class ExperimentEngine {
       return;
     }
 
-    const size = step.destinationSize
-      ? new THREE.Vector3(step.destinationSize.x, step.destinationSize.y, step.destinationSize.z)
-      : new THREE.Vector3(0.11, 0.11, 0.11);
-
-    const center = inst.targetPos.clone();
-    if (inst.spec.kind === 'delivery-tube') {
-      center.set(0.03, 0.15, 0);
-    } else if (inst.spec.kind === 'boiling-tube') {
-      center.y += 0.06;
+    if (step.destinationSize) {
+      _guideSize.set(step.destinationSize.x, step.destinationSize.y, step.destinationSize.z);
     } else {
-      center.y += size.y * 0.45;
+      _guideSize.set(0.11, 0.11, 0.11);
     }
 
-    this.guideBox.show(center, size);
+    _guideCenter.copy(inst.targetPos);
+    if (inst.spec.kind === 'delivery-tube') {
+      _guideCenter.set(0.03, 0.15, 0);
+    } else if (inst.spec.kind === 'boiling-tube') {
+      _guideCenter.y += 0.06;
+    } else {
+      _guideCenter.y += _guideSize.y * 0.45;
+    }
+
+    this.guideBox.show(_guideCenter, _guideSize);
   }
 
   public triggerHelp(): void {
@@ -396,6 +429,7 @@ export class ExperimentEngine {
         if (this.stepIndex >= this.config.steps.length) {
           this.completed = true;
           labAudio.playComplete();
+          labAudio.haptic([18, 35, 28]);
         }
         this.syncStepGuide();
         this.callbacks.onStateChange();
@@ -437,57 +471,94 @@ export class ExperimentEngine {
     }
   }
 
+  private acquirePooledLabel(
+    id: string,
+    kicker: string,
+    text: string,
+    variant: FloatingLabelData['variant'],
+    x: number,
+    y: number,
+    z: number
+  ): FloatingLabelData {
+    let entry = this.floatingLabelsPool.get(id);
+    if (!entry) {
+      const worldPos = new THREE.Vector3();
+      entry = {
+        worldPos,
+        data: {
+          id,
+          kicker,
+          text,
+          variant,
+          worldPos,
+          visible: true,
+        },
+      };
+      this.floatingLabelsPool.set(id, entry);
+    } else {
+      entry.data.kicker = kicker;
+      entry.data.text = text;
+      entry.data.variant = variant;
+      entry.data.visible = true;
+    }
+    entry.worldPos.set(x, y, z).applyMatrix4(this.labRoot.matrixWorld);
+    return entry.data;
+  }
+
   public getFloatingLabels(): FloatingLabelData[] {
-    const labels: FloatingLabelData[] = [];
-    this.labRoot.updateMatrixWorld(true);
+    this.activeLabelsBuf.length = 0;
+    // Update only labRoot's own world matrix instead of recursively traversing all apparatus children every frame
+    this.labRoot.updateWorldMatrix(true, false);
 
     if (this.completed) {
       for (const rl of this.config.result.labels) {
         const inst = this.instances.get(rl.apparatusId);
         if (!inst) continue;
-        const pos = inst.group.position.clone();
-        pos.y += rl.offsetY ?? 0.16;
-        pos.applyMatrix4(this.labRoot.matrixWorld);
-        labels.push({
-          id: `result-${rl.apparatusId}`,
-          kicker: rl.title,
-          text: rl.subtitle,
-          variant: 'result',
-          worldPos: pos,
-          visible: true,
-        });
+        this.activeLabelsBuf.push(
+          this.acquirePooledLabel(
+            `result-${rl.apparatusId}`,
+            rl.title,
+            rl.subtitle,
+            'result',
+            inst.group.position.x,
+            inst.group.position.y + (rl.offsetY ?? 0.16),
+            inst.group.position.z
+          )
+        );
       }
-      return labels;
+      return this.activeLabelsBuf;
     }
 
     const step = this.getCurrentStep();
     if (step?.dragApparatusId) {
       const inst = this.instances.get(step.dragApparatusId);
       if (inst) {
-        _tmpVec.copy(inst.group.position);
-        _tmpVec.y += inst.spec.kind === 'delivery-tube' ? 0.08 : 0.14;
-        _tmpVec.applyMatrix4(this.labRoot.matrixWorld);
-        labels.push({
-          id: `apparatus-${inst.spec.id}`,
-          kicker: 'APPARATUS',
-          text: inst.spec.label,
-          variant: 'apparatus',
-          worldPos: _tmpVec.clone(),
-          visible: true,
-        });
+        const baseY = inst.spec.kind === 'delivery-tube' ? 0.08 : 0.14;
+        const dragLift = this.draggingId === inst.spec.id ? 0.045 : 0;
+        this.activeLabelsBuf.push(
+          this.acquirePooledLabel(
+            `apparatus-${inst.spec.id}`,
+            'APPARATUS',
+            inst.spec.label,
+            'apparatus',
+            inst.group.position.x,
+            inst.group.position.y + baseY + dragLift,
+            inst.group.position.z
+          )
+        );
 
         if (this.guideBox.group.visible) {
-          _tmpVec.copy(this.guideBox.group.position);
-          _tmpVec.y += this.guideBox.group.scale.y * 0.55 + 0.03;
-          _tmpVec.applyMatrix4(this.labRoot.matrixWorld);
-          labels.push({
-            id: `dest-${step.id}`,
-            kicker: 'DESTINATION',
-            text: step.destinationLabel ?? inst.spec.label,
-            variant: 'destination',
-            worldPos: _tmpVec.clone(),
-            visible: true,
-          });
+          this.activeLabelsBuf.push(
+            this.acquirePooledLabel(
+              `dest-${step.id}`,
+              'DESTINATION',
+              step.destinationLabel ?? inst.spec.label,
+              'destination',
+              this.guideBox.group.position.x,
+              this.guideBox.group.position.y + this.guideBox.group.scale.y * 0.55 + 0.03,
+              this.guideBox.group.position.z
+            )
+          );
         }
       }
     } else if (this.reactionActive) {
@@ -495,20 +566,20 @@ export class ExperimentEngine {
       for (const rl of this.config.result.labels) {
         const inst = this.instances.get(rl.apparatusId);
         if (!inst) continue;
-        const pos = inst.group.position.clone();
-        pos.y += rl.offsetY ?? 0.16;
-        pos.applyMatrix4(this.labRoot.matrixWorld);
-        labels.push({
-          id: `live-${rl.apparatusId}`,
-          kicker: inst.spec.label.toUpperCase(),
-          text: rl.subtitle,
-          variant: 'apparatus',
-          worldPos: pos,
-          visible: true,
-        });
+        this.activeLabelsBuf.push(
+          this.acquirePooledLabel(
+            `live-${rl.apparatusId}`,
+            inst.spec.label.toUpperCase(),
+            rl.subtitle,
+            'apparatus',
+            inst.group.position.x,
+            inst.group.position.y + (rl.offsetY ?? 0.16),
+            inst.group.position.z
+          )
+        );
       }
     }
 
-    return labels;
+    return this.activeLabelsBuf;
   }
 }

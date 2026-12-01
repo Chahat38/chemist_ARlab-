@@ -51,6 +51,7 @@ export interface XRManagerCallbacks {
 }
 
 const _raycaster = new THREE.Raycaster();
+_raycaster.layers.set(1);
 const _ndc = new THREE.Vector2();
 const _hitPoint = new THREE.Vector3();
 const _localHit = new THREE.Vector3();
@@ -66,6 +67,7 @@ export class XRSceneManager {
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly isSoftwareGl: boolean;
+  private readonly isMobile: boolean;
   private readonly engine: ExperimentEngine;
   private readonly callbacks: XRManagerCallbacks;
 
@@ -96,21 +98,28 @@ export class XRSceneManager {
   private clock = new THREE.Clock();
   private loopRunning = false;
   private frameTimer = 0;
+  private orientationTimer = 0;
+  private cachedWidth = window.innerWidth || 1;
+  private cachedHeight = window.innerHeight || 1;
 
   constructor(
     renderer: THREE.WebGLRenderer,
     isSoftwareGl: boolean,
+    isMobile: boolean,
     envTexture: THREE.Texture,
     engine: ExperimentEngine,
     callbacks: XRManagerCallbacks
   ) {
     this.renderer = renderer;
     this.isSoftwareGl = isSoftwareGl;
+    this.isMobile = isMobile;
     this.engine = engine;
     this.callbacks = callbacks;
 
     const w = renderer.domElement.clientWidth || window.innerWidth;
     const h = renderer.domElement.clientHeight || window.innerHeight;
+    this.cachedWidth = w;
+    this.cachedHeight = h;
     this.camera = new THREE.PerspectiveCamera(46, w / h, 0.03, 25);
     this.camera.position.set(0.02, 0.34, 0.56);
 
@@ -125,7 +134,8 @@ export class XRSceneManager {
     this.keyLight = new THREE.DirectionalLight(0xfff5e8, 2.1);
     this.keyLight.position.set(0.6, 1.2, 0.7);
     this.keyLight.castShadow = !isSoftwareGl;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = isMobile ? 512 : 1024;
+    this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.keyLight.shadow.camera.near = 0.2;
     this.keyLight.shadow.camera.far = 3.5;
     const d = 0.65;
@@ -155,7 +165,7 @@ export class XRSceneManager {
     this.engine.labRoot.add(this.benchMesh);
 
     const gridTex = createARGridTexture();
-    gridTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    gridTex.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), isMobile ? 4 : 16);
     this.benchGridMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.9, 0.9),
       new THREE.MeshBasicMaterial({
@@ -216,7 +226,9 @@ export class XRSceneManager {
     // OrbitControls for Fallback 3D mode
     this.controls = new OrbitControls(this.camera, renderer.domElement);
     this.controls.enableDamping = !isSoftwareGl;
-    this.controls.dampingFactor = 0.07;
+    this.controls.dampingFactor = 0.08;
+    this.controls.rotateSpeed = isMobile ? 0.78 : 1.0;
+    this.controls.zoomSpeed = isMobile ? 0.85 : 1.0;
     this.controls.target.set(0, 0.11, 0);
     this.controls.minDistance = 0.34;
     this.controls.maxDistance = 1.5;
@@ -244,6 +256,9 @@ export class XRSceneManager {
     window.addEventListener('pointerup', this.onPointerUp, { capture: true });
     window.addEventListener('pointercancel', this.onPointerUp, { capture: true });
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onOrientationChange);
+    window.visualViewport?.addEventListener('resize', this.onResize);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   public dispose(): void {
@@ -252,6 +267,13 @@ export class XRSceneManager {
     window.removeEventListener('pointerup', this.onPointerUp, { capture: true });
     window.removeEventListener('pointercancel', this.onPointerUp, { capture: true });
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onOrientationChange);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    if (this.orientationTimer) {
+      window.clearTimeout(this.orientationTimer);
+      this.orientationTimer = 0;
+    }
     if (this.overlayRootEl) {
       this.overlayRootEl.removeEventListener('beforexrselect', this.onBeforeXRSelect as EventListener);
     }
@@ -265,6 +287,8 @@ export class XRSceneManager {
     const parent = this.renderer.domElement.parentElement;
     const w = parent?.clientWidth || window.innerWidth;
     const h = parent?.clientHeight || window.innerHeight;
+    this.cachedWidth = w;
+    this.cachedHeight = h;
     const aspect = Math.max(w / Math.max(h, 1), 0.35);
 
     this.camera.aspect = aspect;
@@ -290,26 +314,44 @@ export class XRSceneManager {
     }
   }
 
+  private onOrientationChange = (): void => {
+    if (this.orientationTimer) window.clearTimeout(this.orientationTimer);
+    this.orientationTimer = window.setTimeout(() => {
+      this.orientationTimer = 0;
+      this.onResize();
+    }, 120);
+  };
+
+  private onVisibilityChange = (): void => {
+    if (this.xrSession || this.currentScreen === 'menu') return;
+    if (document.hidden) {
+      this.stopLoop();
+    } else {
+      this.clock.getDelta();
+      this.startLoop();
+    }
+  };
+
   private onResize = (): void => {
+    const vv = window.visualViewport;
+    this.cachedWidth = Math.round(vv?.width || window.innerWidth || 1);
+    this.cachedHeight = Math.round(vv?.height || window.innerHeight || 1);
     if (this.xrSession) return;
-    const parent = this.renderer.domElement.parentElement;
-    const w = parent?.clientWidth || window.innerWidth;
-    const h = parent?.clientHeight || window.innerHeight;
     this.applyResponsiveCameraPose(false);
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(this.cachedWidth, this.cachedHeight);
   };
 
   private updateNDC(clientX: number, clientY: number): void {
     if (this.xrSession) {
-      const w = window.innerWidth || 1;
-      const h = window.innerHeight || 1;
+      const w = this.cachedWidth || window.innerWidth || 1;
+      const h = this.cachedHeight || window.innerHeight || 1;
       _ndc.x = (clientX / w) * 2 - 1;
       _ndc.y = -(clientY / h) * 2 + 1;
       return;
     }
     const rect = this.renderer.domElement.getBoundingClientRect();
-    const w = rect.width || window.innerWidth || 1;
-    const h = rect.height || window.innerHeight || 1;
+    const w = rect.width || this.cachedWidth || 1;
+    const h = rect.height || this.cachedHeight || 1;
     _ndc.x = ((clientX - rect.left) / w) * 2 - 1;
     _ndc.y = -((clientY - rect.top) / h) * 2 + 1;
   }
@@ -330,6 +372,42 @@ export class XRSceneManager {
     }
   };
 
+  private findTouchedProxyId(clientX: number, clientY: number, isTouch: boolean): string | undefined {
+    const proxies = this.engine.getHitProxies();
+    if (proxies.length === 0) return undefined;
+
+    const cam = this.getActiveCamera();
+    this.updateNDC(clientX, clientY);
+    _raycaster.setFromCamera(_ndc, cam);
+    let hits = _raycaster.intersectObjects(proxies, false);
+    if (hits.length > 0) {
+      return hits[0].object.userData.apparatusId as string | undefined;
+    }
+
+    // Fat-finger touch tolerance on mobile phones: probe 4 small offsets (±18px) if exact center misses
+    if (isTouch || this.isMobile) {
+      const r = 18;
+      const offsets: readonly [number, number][] = [
+        [0, -r],
+        [-r, 0],
+        [r, 0],
+        [0, r],
+      ];
+      for (let i = 0; i < offsets.length; i++) {
+        this.updateNDC(clientX + offsets[i][0], clientY + offsets[i][1]);
+        _raycaster.setFromCamera(_ndc, cam);
+        hits = _raycaster.intersectObjects(proxies, false);
+        if (hits.length > 0) {
+          // Restore center ray so drag offset matches finger position cleanly
+          this.updateNDC(clientX, clientY);
+          _raycaster.setFromCamera(_ndc, cam);
+          return hits[0].object.userData.apparatusId as string | undefined;
+        }
+      }
+    }
+    return undefined;
+  }
+
   private onPointerDown = (e: PointerEvent): void => {
     if (this.currentScreen !== 'experiment') return;
     if (!e.isPrimary) return;
@@ -337,18 +415,8 @@ export class XRSceneManager {
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, input, label, #learn-modal, #menu-root')) return;
 
-    const proxies = this.engine.getHitProxies();
-    if (proxies.length === 0) return;
-
-    this.updateNDC(e.clientX, e.clientY);
-    const cam = this.getActiveCamera();
-    _raycaster.setFromCamera(_ndc, cam);
-
-    const hits = _raycaster.intersectObjects(proxies, false);
-    if (hits.length > 0) {
-      const id = hits[0].object.userData.apparatusId as string | undefined;
-      if (!id) return;
-
+    const id = this.findTouchedProxyId(e.clientX, e.clientY, e.pointerType === 'touch');
+    if (id) {
       // Prevent OrbitControls from hijacking touch drag on mobile
       e.stopPropagation();
       if (e.cancelable) e.preventDefault();
@@ -358,6 +426,7 @@ export class XRSceneManager {
       this.engine.setDragging(id);
       this.controls.enabled = false;
       labAudio.playTap();
+      labAudio.haptic(10);
 
       // Build horizontal plane at lab table surface in world space
       this.engine.labRoot.updateMatrixWorld(true);
@@ -490,6 +559,8 @@ export class XRSceneManager {
       this.callbacks.onSessionEnded();
     });
 
+    this.cachedWidth = window.innerWidth || 1;
+    this.cachedHeight = window.innerHeight || 1;
     await this.renderer.xr.setSession(session);
     this.enterSurfacePlacementMode();
     this.startLoop();
@@ -790,10 +861,8 @@ export class XRSceneManager {
     this.renderer.render(this.scene, this.xrSession ? this.camera : activeCam);
 
     if (this.currentScreen === 'experiment') {
-      const w = this.xrSession ? window.innerWidth : (this.renderer.domElement.clientWidth || window.innerWidth);
-      const h = this.xrSession ? window.innerHeight : (this.renderer.domElement.clientHeight || window.innerHeight);
       const labels = this.engine.getFloatingLabels();
-      this.callbacks.onLabelsFrame(labels, activeCam, w, h);
+      this.callbacks.onLabelsFrame(labels, activeCam, this.cachedWidth, this.cachedHeight);
     }
   };
 

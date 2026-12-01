@@ -2,23 +2,33 @@ import * as THREE from 'three';
 import type { ApparatusInstance, ApparatusSpec } from '../types.ts';
 import type { LabMaterialLibrary } from './materials.ts';
 
+const UNIT_PROXY_GEO = new THREE.BoxGeometry(1, 1, 1);
+UNIT_PROXY_GEO.userData.sharedGeo = true;
+const HIT_PROXY_MAT = new THREE.MeshBasicMaterial({
+  colorWrite: false,
+  depthWrite: false,
+});
+const GLASS_TUBE_CACHE = new Map<string, THREE.LatheGeometry>();
+
 function addHitProxy(group: THREE.Group, width: number, height: number, depth: number, offsetY: number): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(width, height, depth);
-  const mat = new THREE.MeshBasicMaterial({
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  });
-  const proxy = new THREE.Mesh(geo, mat);
+  const proxy = new THREE.Mesh(UNIT_PROXY_GEO, HIT_PROXY_MAT);
+  proxy.scale.set(width, height, depth);
   proxy.position.y = offsetY;
+  // Isolate raycast hit proxies on Layer 1 so the main camera (Layer 0) skips drawing them
+  proxy.layers.set(1);
   proxy.userData.isHitProxy = true;
+  proxy.userData.sharedGeo = true;
   group.add(proxy);
   return proxy;
 }
 
 function buildGlassTubeGeometry(radius: number, length: number): THREE.LatheGeometry {
+  const key = `${radius}-${length}`;
+  const cached = GLASS_TUBE_CACHE.get(key);
+  if (cached) return cached;
+
   const pts: THREE.Vector2[] = [];
-  const steps = 8;
+  const steps = 6;
   // Rounded hemispherical bottom
   for (let i = 0; i <= steps; i++) {
     const a = (i / steps) * (Math.PI / 2);
@@ -30,7 +40,11 @@ function buildGlassTubeGeometry(radius: number, length: number): THREE.LatheGeom
   pts.push(new THREE.Vector2(radius * 1.18, length));
   pts.push(new THREE.Vector2(radius * 1.14, length + 0.002));
   pts.push(new THREE.Vector2(radius * 0.92, length - 0.002));
-  return new THREE.LatheGeometry(pts, 28);
+
+  const geo = new THREE.LatheGeometry(pts, 22);
+  geo.userData.sharedGeo = true;
+  GLASS_TUBE_CACHE.set(key, geo);
+  return geo;
 }
 
 function buildRetortStand(mats: LabMaterialLibrary): THREE.Group {
@@ -125,7 +139,6 @@ function buildBoilingTube(
   const glassGeo = buildGlassTubeGeometry(radius, length);
   const glassMesh = new THREE.Mesh(glassGeo, mats.glass);
   glassMesh.renderOrder = 4;
-  glassMesh.castShadow = true;
   tubeWrapper.add(glassMesh);
 
   // Powder/solid mound inside bottom of tube
@@ -209,7 +222,6 @@ function buildLimewaterTube(
   const glassMesh = new THREE.Mesh(buildGlassTubeGeometry(radius, length), mats.glass);
   glassMesh.position.y = 0.015;
   glassMesh.renderOrder = 4;
-  glassMesh.castShadow = true;
   g.add(glassMesh);
 
   // Liquid column inside tube
@@ -251,7 +263,6 @@ function buildDeliveryTube(mats: LabMaterialLibrary): THREE.Group {
   const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.0042, 12, false);
   const tubeMesh = new THREE.Mesh(tubeGeo, mats.tintedGlass);
   tubeMesh.renderOrder = 3;
-  tubeMesh.castShadow = true;
   g.add(tubeMesh);
 
   // Tapered rubber bung stopper at boiling tube mouth
@@ -283,7 +294,6 @@ function buildSpiritLamp(mats: LabMaterialLibrary): { group: THREE.Group; flameA
   ];
   const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), mats.glass);
   body.renderOrder = 4;
-  body.castShadow = true;
   g.add(body);
 
   // Methylated spirit liquid inside reservoir
@@ -478,7 +488,6 @@ function buildBeaker(
   ];
   const glass = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), mats.glass);
   glass.renderOrder = 4;
-  glass.castShadow = true;
   g.add(glass);
 
   const liqH = (spec.liquidLevel ?? 0.55) * 0.075;
@@ -587,7 +596,6 @@ function buildReagentBottle(spec: ApparatusSpec, mats: LabMaterialLibrary): { gr
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.072, 20), mats.glass);
   body.position.y = 0.036;
   body.renderOrder = 4;
-  body.castShadow = true;
   g.add(body);
 
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.014, 0.022, 16), mats.glass);

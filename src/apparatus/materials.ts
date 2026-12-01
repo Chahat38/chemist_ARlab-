@@ -60,39 +60,40 @@ function createStrikerTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createLabMaterials(isSoftwareGl: boolean, maxAnisotropy: number): LabMaterialLibrary {
+export function createLabMaterials(_isSoftwareGl: boolean, maxAnisotropy: number): LabMaterialLibrary {
   const matchTex = createMatchboxTexture();
   matchTex.anisotropy = maxAnisotropy;
   const strikerTex = createStrikerTexture();
   strikerTex.anisotropy = maxAnisotropy;
 
+  // Use physical clearcoat Fresnel reflections without a secondary transmission FBO pass:
+  // keeps 60fps on mobile GPUs and ensures glass stays transparent over live AR camera feeds.
   const glass = new THREE.MeshPhysicalMaterial({
-    color: 0xeaf6ff,
-    metalness: 0.0,
-    roughness: 0.06,
-    transmission: isSoftwareGl ? 0 : 0.9,
+    color: 0xe6f6ff,
+    metalness: 0.02,
+    roughness: 0.05,
     transparent: true,
-    opacity: isSoftwareGl ? 0.34 : 0.96,
+    opacity: 0.34,
     ior: 1.48,
-    thickness: 0.035,
+    reflectivity: 1.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.3,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.55,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 
   const tintedGlass = new THREE.MeshPhysicalMaterial({
-    color: 0xc8ebff,
-    metalness: 0.0,
-    roughness: 0.08,
-    transmission: isSoftwareGl ? 0 : 0.85,
+    color: 0xc2e9ff,
+    metalness: 0.02,
+    roughness: 0.06,
     transparent: true,
-    opacity: isSoftwareGl ? 0.38 : 0.96,
+    opacity: 0.4,
     ior: 1.5,
-    thickness: 0.04,
+    reflectivity: 1.0,
     clearcoat: 1.0,
-    envMapIntensity: 1.25,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.45,
     depthWrite: false,
     side: THREE.DoubleSide,
   });

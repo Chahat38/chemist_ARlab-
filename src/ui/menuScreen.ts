@@ -65,10 +65,10 @@ export class MenuScreen {
           type="button"
           data-exp-id="${exp.id}"
           aria-pressed="${isSelected}"
-          class="group text-left rounded-xl sm:rounded-2xl p-2.5 sm:p-4 transition-all duration-150 min-h-[78px] sm:min-h-[88px] flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-[#4ee0b5] ${
+          class="group text-left rounded-xl sm:rounded-2xl p-2.5 sm:p-4 transition-colors duration-150 min-h-[68px] sm:min-h-[88px] flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-[#4ee0b5] active:scale-[0.98] ${
             isSelected
-              ? 'bg-[#123344]/95 border-2 border-[#4ee0b5] shadow-[0_0_24px_rgba(78,224,181,0.2)]'
-              : 'bg-[#0b1928]/80 border border-slate-700/60 hover:border-slate-500/80 hover:bg-[#102235]/85'
+              ? 'bg-[#123344]/95 border-2 border-[#4ee0b5] shadow-[0_0_20px_rgba(78,224,181,0.18)]'
+              : 'bg-[#0b1928]/85 border border-slate-700/60 hover:border-slate-500/80 hover:bg-[#102235]/85'
           }"
         >
           <div class="flex items-center justify-between gap-1 w-full">
@@ -79,8 +79,8 @@ export class MenuScreen {
                 : ''
             }
           </div>
-          <div class="mt-1.5">
-            <div class="font-display font-semibold text-[12.5px] sm:text-base leading-tight break-words ${isSelected ? 'text-white' : 'text-slate-100'}">${exp.name}</div>
+          <div class="mt-1">
+            <div class="font-display font-semibold text-[12px] sm:text-base leading-tight break-words ${isSelected ? 'text-white' : 'text-slate-100'}">${exp.name}</div>
             <div class="hidden sm:block text-xs text-slate-400 mt-0.5 line-clamp-1">${exp.shortTag}</div>
           </div>
         </button>
@@ -88,30 +88,23 @@ export class MenuScreen {
     }).join('');
 
     const overviewDrawer = this.showOverview
-      ? `<div class="mt-2 rounded-2xl bg-[#0a1726]/90 border border-slate-700/70 p-3.5 sm:p-4 text-xs sm:text-sm text-slate-300 space-y-1.5">
+      ? `<div class="rounded-2xl bg-[#0a1726]/90 border border-slate-700/70 p-3 sm:p-4 text-xs sm:text-sm text-slate-300 space-y-1.5">
            <div class="font-display font-semibold text-white">Selected Practical: ${selected.number} ${selected.name}</div>
            <p class="leading-relaxed">${selected.summary}</p>
-           <div class="font-mono-chem text-[#4ee0b5] pt-1">${selected.learn.equation}</div>
+           <div class="font-mono-chem text-[#4ee0b5] pt-0.5">${selected.learn.equation}</div>
          </div>`
       : '';
 
     this.root.innerHTML = `
       <div class="relative min-h-dvh w-full lab-backdrop-scene flex items-center justify-center safe-area-hud sm:p-6">
-        <!-- Blurred decorative laboratory glassware backdrop -->
-        <div class="pointer-events-none fixed inset-0 overflow-hidden opacity-45 blur-2xl" aria-hidden="true">
-          <div class="absolute -top-16 -left-12 w-72 h-72 rounded-full bg-[#4ee0b5]/20"></div>
-          <div class="absolute top-1/3 right-4 w-80 h-80 rounded-full bg-sky-500/20"></div>
-          <div class="absolute bottom-4 left-1/3 w-64 h-64 rounded-full bg-amber-400/15"></div>
-        </div>
-
-        <div class="relative w-full max-w-3xl lab-menu-glass rounded-2xl sm:rounded-3xl p-4 sm:p-7 flex flex-col gap-3.5 sm:gap-5">
+        <div class="relative w-full max-w-3xl lab-menu-glass rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 flex flex-col gap-3 sm:gap-5">
           <!-- Header -->
           <div class="flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <div class="shrink-0">${createAriMascotSvg(42)}</div>
+            <div class="flex items-center gap-2.5 sm:gap-3">
+              <div class="shrink-0">${createAriMascotSvg(38)}</div>
               <div>
-                <div class="text-[11px] sm:text-xs font-medium tracking-wider text-[#4ee0b5]">AR CHEMISTRY PRACTICAL LAB</div>
-                <h1 class="font-display text-xl sm:text-3xl font-bold text-white tracking-tight text-balance">Choose your practical</h1>
+                <div class="text-[10px] sm:text-xs font-medium tracking-wider text-[#4ee0b5]">AR CHEMISTRY PRACTICAL LAB</div>
+                <h1 class="font-display text-lg sm:text-3xl font-bold text-white tracking-tight text-balance">Choose your practical</h1>
               </div>
             </div>
           </div>
@@ -126,18 +119,18 @@ export class MenuScreen {
           ${overviewDrawer}
 
           <!-- Bottom Actions -->
-          <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 pt-1 border-t border-slate-700/50">
+          <div class="grid grid-cols-[auto_1fr] sm:flex items-center justify-between gap-2 sm:gap-3 pt-1.5 border-t border-slate-700/50">
             <button
               type="button"
               id="menu-back-btn"
-              class="min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl border border-slate-600/70 bg-slate-800/60 hover:bg-slate-700/70 text-slate-200 font-medium text-sm transition-colors whitespace-nowrap shrink-0"
+              class="min-h-[48px] px-3.5 sm:px-5 py-2.5 rounded-xl border border-slate-600/70 bg-slate-800/70 hover:bg-slate-700/70 text-slate-200 font-medium text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
             >
               Back to menu
             </button>
             <button
               type="button"
               id="menu-try-btn"
-              class="min-h-[48px] px-5 sm:px-6 py-3 rounded-xl bg-[#4ee0b5] hover:bg-[#3fd0a5] active:scale-[0.99] text-[#071824] font-display font-bold text-sm sm:text-base transition-all shadow-lg shadow-[#4ee0b5]/20 whitespace-nowrap shrink-0"
+              class="min-h-[48px] px-4 sm:px-6 py-2.5 rounded-xl bg-[#4ee0b5] hover:bg-[#3fd0a5] active:scale-[0.99] text-[#071824] font-display font-bold text-xs sm:text-base transition-transform shadow-lg shadow-[#4ee0b5]/20 truncate"
             >
               Try AR: ${selected.name}
             </button>

@@ -25,11 +25,23 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  #webgl-host,
+  #ar-overlay-root {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  #learn-modal {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   .safe-area-hud {
-    padding-top: max(0.65rem, env(safe-area-inset-top));
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-    padding-left: max(0.65rem, env(safe-area-inset-left));
-    padding-right: max(0.65rem, env(safe-area-inset-right));
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+    padding-left: max(0.55rem, env(safe-area-inset-left));
+    padding-right: max(0.55rem, env(safe-area-inset-right));
   }
 
   h1, h2, h3, .font-display {
@@ -45,23 +57,29 @@
 .lab-panel {
   background: var(--panel-navy);
   border: 1px solid rgba(78, 224, 181, 0.22);
-  box-shadow: 0 14px 36px rgba(3, 9, 18, 0.45);
+  box-shadow: 0 10px 28px rgba(3, 9, 18, 0.42);
 }
 
 .lab-menu-glass {
-  background: rgba(15, 30, 45, 0.85);
+  background: rgba(12, 25, 39, 0.92);
   border: 1px solid rgba(148, 163, 184, 0.2);
-  box-shadow: 0 24px 60px rgba(2, 8, 18, 0.6);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 44px rgba(2, 8, 18, 0.56);
 }
 
-/* Blurred procedural lab backdrop for Menu screen */
+@media (pointer: fine) {
+  .lab-menu-glass {
+    background: rgba(15, 30, 45, 0.85);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+}
+
+/* Soft procedural ambient backdrop for Menu screen (zero GPU blur cost on phones) */
 .lab-backdrop-scene {
   background:
-    radial-gradient(circle at 18% 22%, rgba(78, 224, 181, 0.16) 0%, transparent 44%),
-    radial-gradient(circle at 82% 28%, rgba(56, 189, 248, 0.14) 0%, transparent 46%),
-    radial-gradient(circle at 52% 85%, rgba(251, 146, 60, 0.12) 0%, transparent 42%),
+    radial-gradient(circle at 18% 18%, rgba(78, 224, 181, 0.2) 0%, transparent 46%),
+    radial-gradient(circle at 84% 26%, rgba(56, 189, 248, 0.16) 0%, transparent 48%),
+    radial-gradient(circle at 52% 88%, rgba(251, 146, 60, 0.13) 0%, transparent 44%),
     linear-gradient(155deg, #060f1a 0%, #0b1b2b 52%, #071320 100%);
 }
 
@@ -69,17 +87,18 @@
 input[type='range'].lab-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.28);
   outline: none;
+  touch-action: pan-x;
 }
 
 input[type='range'].lab-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: #4ee0b5;
   border: 3px solid #0b1929;
@@ -88,8 +107,8 @@ input[type='range'].lab-slider::-webkit-slider-thumb {
 }
 
 input[type='range'].lab-slider::-moz-range-thumb {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: #4ee0b5;
   border: 3px solid #0b1929;
@@ -105,18 +124,25 @@ input[type='range'].lab-slider::-moz-range-thumb {
   transform: translate3d(-9999px, -9999px, 0);
   pointer-events: none;
   will-change: transform, opacity;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.16s ease;
 }
 
 .floating-label-card {
   transform: translate(-50%, -100%);
-  background: rgba(11, 24, 38, 0.9);
+  background: rgba(11, 24, 38, 0.92);
   border: 1px solid rgba(78, 224, 181, 0.42);
-  border-radius: 10px;
-  padding: 5px 10px;
+  border-radius: 8px;
+  padding: 3px 8px;
   color: #f1f5f9;
   white-space: nowrap;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+}
+
+@media (min-width: 640px) {
+  .floating-label-card {
+    border-radius: 10px;
+    padding: 5px 10px;
+  }
 }
 
 .floating-label-card.is-destination {

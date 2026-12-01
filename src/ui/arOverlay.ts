@@ -18,6 +18,18 @@ export interface AROverlayHandlers {
 
 const _proj = new THREE.Vector3();
 
+interface PooledLabelRecord {
+  el: HTMLDivElement;
+  kickerEl: HTMLDivElement;
+  textEl: HTMLDivElement;
+  x: number;
+  y: number;
+  visible: boolean;
+  kicker: string;
+  text: string;
+  seenToken: number;
+}
+
 export class AROverlayUI {
   private readonly root: HTMLElement;
   private readonly engine: ExperimentEngine;
@@ -44,6 +56,8 @@ export class AROverlayUI {
   private scaleValEl!: HTMLElement;
   private cameraBgBtn!: HTMLButtonElement;
   private muteBtn!: HTMLButtonElement;
+  private dockToggleBtn!: HTMLButtonElement;
+  private dockPanelEl!: HTMLElement;
 
   private learnTitleEl!: HTMLElement;
   private learnExpEl!: HTMLElement;
@@ -51,10 +65,13 @@ export class AROverlayUI {
   private learnObsEl!: HTMLElement;
   private learnSafetyEl!: HTMLElement;
 
-  private labelPool = new Map<string, HTMLElement>();
+  private labelPool = new Map<string, PooledLabelRecord>();
+  private labelFrameToken = 0;
   private screenMode: ScreenMode = 'menu';
   private platformMode: PlatformMode = 'fallback-3d';
   private surfaceReady = false;
+  private dockCollapsed = false;
+  private infoExpanded = false;
   private tempWarning = '';
   private warningTimer = 0;
 
@@ -105,12 +122,12 @@ export class AROverlayUI {
       </div>
 
       <!-- Active Experiment Overlay -->
-      <div id="experiment-view" class="fixed inset-0 h-dvh flex flex-col justify-between safe-area-hud sm:p-5 pointer-events-none hidden z-20">
+      <div id="experiment-view" class="fixed inset-0 h-dvh flex flex-col justify-between safe-area-hud sm:p-5 pointer-events-none hidden z-20 touch-none">
         <!-- Top Stack: Ari Instruction Card + Info Chip / Result Card -->
         <div class="flex flex-col items-center gap-1.5 sm:gap-2 w-full">
           <div class="lab-panel rounded-2xl p-2.5 sm:p-3.5 w-full max-w-xl pointer-events-auto">
-            <div class="flex items-start gap-2.5 sm:gap-3">
-              <div class="shrink-0 pt-0.5">${createAriMascotSvg(38)}</div>
+            <div class="flex items-start gap-2 sm:gap-3">
+              <div class="shrink-0 pt-0.5">${createAriMascotSvg(34)}</div>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2">
                   <span id="ari-mode-tag" class="text-[10px] sm:text-[11px] font-semibold tracking-wider text-[#4ee0b5] truncate">THERMAL DECOMPOSITION / AR</span>
@@ -130,8 +147,12 @@ export class AROverlayUI {
             </div>
           </div>
 
-          <!-- Chemistry Info Chip -->
-          <div id="info-chip" class="lab-panel rounded-xl px-3 py-1.5 sm:px-3.5 sm:py-2 w-full max-w-xl text-[11px] sm:text-xs text-slate-200 leading-snug pointer-events-auto"></div>
+          <!-- Chemistry Info Chip (compact 2-line preview on phones, tap to expand) -->
+          <button
+            type="button"
+            id="info-chip"
+            class="lab-panel rounded-xl px-3 py-1.5 sm:px-3.5 sm:py-2 w-full max-w-xl text-left text-[11px] sm:text-xs text-slate-200 leading-snug pointer-events-auto line-clamp-2 sm:line-clamp-none"
+          ></button>
 
           <!-- Result Summary Card (shown upon completion) -->
           <div id="result-card" class="lab-panel rounded-2xl p-3 sm:p-4 w-full max-w-xl pointer-events-auto hidden border-[#4ee0b5]/60">
@@ -142,57 +163,68 @@ export class AROverlayUI {
           </div>
         </div>
 
-        <!-- Bottom Controls Dock -->
-        <div class="flex justify-center w-full">
-          <div class="lab-panel rounded-2xl p-2.5 sm:p-3 w-full max-w-xl flex flex-col gap-2 pointer-events-auto">
-            <!-- Row 1: Table size slider + Turn buttons + Camera BG -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <label class="flex items-center gap-2 flex-1 min-w-[140px]" for="table-size-slider">
-                <span class="text-[11px] sm:text-xs font-medium text-slate-300 whitespace-nowrap">Table size</span>
-                <input
-                  id="table-size-slider"
-                  type="range"
-                  min="50"
-                  max="250"
-                  step="5"
-                  value="100"
-                  class="lab-slider flex-1"
-                />
-                <span id="table-size-val" class="font-mono-chem text-[11px] sm:text-xs text-[#4ee0b5] w-9 text-right">100%</span>
-              </label>
+        <!-- Bottom Controls Dock with Collapse Toggle for Full-Screen Touch Drag -->
+        <div class="flex flex-col items-center w-full gap-1.5">
+          <button
+            type="button"
+            id="dock-toggle-btn"
+            aria-expanded="true"
+            class="pointer-events-auto min-h-[34px] px-3.5 py-1 rounded-full lab-panel text-[11px] font-medium text-[#4ee0b5] hover:text-white tracking-wide transition-colors"
+          >
+            Hide controls
+          </button>
 
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  id="turn-left-btn"
-                  class="min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap"
-                >
-                  Turn left
-                </button>
-                <button
-                  type="button"
-                  id="turn-right-btn"
-                  class="min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap"
-                >
-                  Turn right
-                </button>
-                <button
-                  type="button"
-                  id="camera-bg-btn"
-                  class="min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-sky-400/40 text-[11px] sm:text-xs font-medium text-sky-200 whitespace-nowrap"
-                >
-                  Camera BG
-                </button>
+          <div id="dock-panel" class="lab-panel rounded-2xl p-2.5 sm:p-3 w-full max-w-xl flex flex-col gap-2 pointer-events-auto">
+            <div id="dock-body" class="flex flex-col gap-2">
+              <!-- Row 1: Table size slider + Turn buttons + Camera BG -->
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <label class="flex items-center gap-2.5 w-full sm:flex-1 min-h-[36px]" for="table-size-slider">
+                  <span class="text-[11px] sm:text-xs font-medium text-slate-300 whitespace-nowrap">Table size</span>
+                  <input
+                    id="table-size-slider"
+                    type="range"
+                    min="50"
+                    max="250"
+                    step="5"
+                    value="100"
+                    class="lab-slider flex-1"
+                  />
+                  <span id="table-size-val" class="font-mono-chem text-[11px] sm:text-xs text-[#4ee0b5] w-10 text-right">100%</span>
+                </label>
+
+                <div class="grid grid-cols-3 sm:flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+                  <button
+                    type="button"
+                    id="turn-left-btn"
+                    class="min-h-[44px] px-2 sm:px-3 py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700/80 border border-slate-600/60 text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap"
+                  >
+                    Turn left
+                  </button>
+                  <button
+                    type="button"
+                    id="turn-right-btn"
+                    class="min-h-[44px] px-2 sm:px-3 py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700/80 border border-slate-600/60 text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap"
+                  >
+                    Turn right
+                  </button>
+                  <button
+                    type="button"
+                    id="camera-bg-btn"
+                    class="min-h-[44px] px-2 sm:px-3 py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700/80 border border-sky-400/40 text-[11px] sm:text-xs font-medium text-sky-200 whitespace-nowrap"
+                  >
+                    Camera BG
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <!-- Row 2: Help me, Learn, Restart, Move lab, Menu -->
-            <div class="grid grid-cols-5 gap-1.5">
-              <button type="button" id="btn-help" class="min-h-[44px] px-1 py-2 rounded-xl bg-[#4ee0b5]/15 hover:bg-[#4ee0b5]/25 border border-[#4ee0b5]/45 text-[#4ee0b5] text-[11px] sm:text-xs font-semibold whitespace-nowrap">Help me</button>
-              <button type="button" id="btn-learn" class="min-h-[44px] px-1 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[11px] sm:text-xs font-medium whitespace-nowrap">Learn</button>
-              <button type="button" id="btn-restart" class="min-h-[44px] px-1 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[11px] sm:text-xs font-medium whitespace-nowrap">Restart</button>
-              <button type="button" id="btn-move" class="min-h-[44px] px-1 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[11px] sm:text-xs font-medium whitespace-nowrap">Move lab</button>
-              <button type="button" id="btn-menu" class="min-h-[44px] px-1 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[11px] sm:text-xs font-medium whitespace-nowrap">Menu</button>
+              <!-- Row 2: Help me, Learn, Restart, Move lab, Menu -->
+              <div class="grid grid-cols-5 gap-1.5">
+                <button type="button" id="btn-help" class="min-h-[44px] px-0.5 sm:px-2 py-2 rounded-xl bg-[#4ee0b5]/15 hover:bg-[#4ee0b5]/25 border border-[#4ee0b5]/45 text-[#4ee0b5] text-[10.5px] sm:text-xs font-semibold whitespace-nowrap">Help me</button>
+                <button type="button" id="btn-learn" class="min-h-[44px] px-0.5 sm:px-2 py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[10.5px] sm:text-xs font-medium whitespace-nowrap">Learn</button>
+                <button type="button" id="btn-restart" class="min-h-[44px] px-0.5 sm:px-2 py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[10.5px] sm:text-xs font-medium whitespace-nowrap">Restart</button>
+                <button type="button" id="btn-move" class="min-h-[44px] px-0.5 sm:px-2 py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[10.5px] sm:text-xs font-medium whitespace-nowrap">Move lab</button>
+                <button type="button" id="btn-menu" class="min-h-[44px] px-0.5 sm:px-2 py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[10.5px] sm:text-xs font-medium whitespace-nowrap">Menu</button>
+              </div>
             </div>
           </div>
         </div>
@@ -255,6 +287,8 @@ export class AROverlayUI {
     this.scaleValEl = this.root.querySelector('#table-size-val')!;
     this.cameraBgBtn = this.root.querySelector('#camera-bg-btn')!;
     this.muteBtn = this.root.querySelector('#audio-mute-btn')!;
+    this.dockToggleBtn = this.root.querySelector('#dock-toggle-btn')!;
+    this.dockPanelEl = this.root.querySelector('#dock-panel')!;
 
     this.learnTitleEl = this.root.querySelector('#learn-title')!;
     this.learnExpEl = this.root.querySelector('#learn-exp')!;
@@ -268,6 +302,16 @@ export class AROverlayUI {
   private bindEvents(): void {
     this.placeLabBtn.addEventListener('click', () => this.handlers.onPlaceLab());
     this.root.querySelector('#surface-menu-btn')?.addEventListener('click', () => this.handlers.onBackToMenu());
+
+    this.infoChipEl.addEventListener('click', () => {
+      this.infoExpanded = !this.infoExpanded;
+      this.infoChipEl.classList.toggle('line-clamp-2', !this.infoExpanded);
+    });
+
+    this.dockToggleBtn.addEventListener('click', () => {
+      labAudio.playTap();
+      this.setDockCollapsed(!this.dockCollapsed);
+    });
 
     this.scaleSliderEl.addEventListener('input', () => {
       const pct = Number(this.scaleSliderEl.value);
@@ -298,6 +342,13 @@ export class AROverlayUI {
 
     this.root.querySelector('#learn-close-top')?.addEventListener('click', () => this.closeLearnModal());
     this.root.querySelector('#learn-close-btn')?.addEventListener('click', () => this.closeLearnModal());
+  }
+
+  private setDockCollapsed(collapsed: boolean): void {
+    this.dockCollapsed = collapsed;
+    this.dockPanelEl.classList.toggle('hidden', collapsed);
+    this.dockToggleBtn.textContent = collapsed ? 'Show controls' : 'Hide controls';
+    this.dockToggleBtn.setAttribute('aria-expanded', String(!collapsed));
   }
 
   public setMode(screen: ScreenMode, platform: PlatformMode): void {
@@ -334,6 +385,9 @@ export class AROverlayUI {
     this.scaleValEl.textContent = '100%';
     this.cameraBgBtn.textContent = 'Camera BG';
     this.cameraBgBtn.classList.remove('border-[#4ee0b5]');
+    this.setDockCollapsed(false);
+    this.infoExpanded = false;
+    this.infoChipEl.classList.add('line-clamp-2');
   }
 
   public showWarningHint(message: string): void {
@@ -398,8 +452,8 @@ export class AROverlayUI {
   }
 
   private clearLabels(): void {
-    for (const el of this.labelPool.values()) {
-      el.remove();
+    for (const rec of this.labelPool.values()) {
+      rec.el.remove();
     }
     this.labelPool.clear();
   }
@@ -410,14 +464,16 @@ export class AROverlayUI {
     width: number,
     height: number
   ): void {
-    const activeIds = new Set<string>();
+    const token = ++this.labelFrameToken;
 
-    for (const lbl of labels) {
-      activeIds.add(lbl.id);
-      let wrapper = this.labelPool.get(lbl.id);
-      if (!wrapper) {
-        wrapper = document.createElement('div');
+    for (let i = 0; i < labels.length; i++) {
+      const lbl = labels[i];
+      let rec = this.labelPool.get(lbl.id);
+      if (!rec) {
+        const wrapper = document.createElement('div');
         wrapper.className = 'floating-label-3d';
+        wrapper.style.opacity = '0';
+
         const card = document.createElement('div');
         card.className = `floating-label-card ${
           lbl.variant === 'destination'
@@ -426,38 +482,78 @@ export class AROverlayUI {
               ? 'is-result'
               : ''
         }`;
-        card.innerHTML = `
-          <div class="text-[9px] font-semibold tracking-wider ${
-            lbl.variant === 'destination'
-              ? 'text-[#4ee0b5]'
-              : lbl.variant === 'result'
-                ? 'text-amber-300'
-                : 'text-sky-300'
-          }">${lbl.kicker}</div>
-          <div class="text-[11px] font-semibold leading-tight">${lbl.text}</div>
-        `;
+
+        const kickerEl = document.createElement('div');
+        kickerEl.className = `text-[9px] font-semibold tracking-wider ${
+          lbl.variant === 'destination'
+            ? 'text-[#4ee0b5]'
+            : lbl.variant === 'result'
+              ? 'text-amber-300'
+              : 'text-sky-300'
+        }`;
+        kickerEl.textContent = lbl.kicker;
+
+        const textEl = document.createElement('div');
+        textEl.className = 'text-[11px] font-semibold leading-tight';
+        textEl.textContent = lbl.text;
+
+        card.appendChild(kickerEl);
+        card.appendChild(textEl);
         wrapper.appendChild(card);
         this.labelsLayer.appendChild(wrapper);
-        this.labelPool.set(lbl.id, wrapper);
+
+        rec = {
+          el: wrapper,
+          kickerEl,
+          textEl,
+          x: -9999,
+          y: -9999,
+          visible: false,
+          kicker: lbl.kicker,
+          text: lbl.text,
+          seenToken: token,
+        };
+        this.labelPool.set(lbl.id, rec);
+      } else {
+        rec.seenToken = token;
+        if (rec.kicker !== lbl.kicker) {
+          rec.kicker = lbl.kicker;
+          rec.kickerEl.textContent = lbl.kicker;
+        }
+        if (rec.text !== lbl.text) {
+          rec.text = lbl.text;
+          rec.textEl.textContent = lbl.text;
+        }
       }
 
       _proj.copy(lbl.worldPos).project(camera);
       const inFront = _proj.z < 1 && _proj.z > -1;
       if (!inFront) {
-        wrapper.style.opacity = '0';
+        if (rec.visible) {
+          rec.visible = false;
+          rec.el.style.opacity = '0';
+        }
         continue;
       }
 
       const x = (_proj.x * 0.5 + 0.5) * width;
       const y = (-_proj.y * 0.5 + 0.5) * height;
-      wrapper.style.opacity = '1';
-      wrapper.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      const wasVisible = rec.visible;
+      if (!wasVisible) {
+        rec.visible = true;
+        rec.el.style.opacity = '1';
+      }
+      if (!wasVisible || Math.abs(x - rec.x) > 0.3 || Math.abs(y - rec.y) > 0.3) {
+        rec.x = x;
+        rec.y = y;
+        rec.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      }
     }
 
-    // Remove stale labels
-    for (const [id, el] of this.labelPool.entries()) {
-      if (!activeIds.has(id)) {
-        el.remove();
+    // Remove stale labels without Set allocation
+    for (const [id, rec] of this.labelPool.entries()) {
+      if (rec.seenToken !== token) {
+        rec.el.remove();
         this.labelPool.delete(id);
       }
     }
