@@ -1,0 +1,667 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { ExperimentEngine } from '../experiments/engine.ts';
+import type { FloatingLabelData, PlatformMode, ScreenMode } from '../types.ts';
+import { labAudio } from '../utils/audio.ts';
+
+function createARGridTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(78, 224, 181, 0.65)';
+  ctx.lineWidth = 2;
+
+  const step = 32;
+  for (let i = 0; i <= size; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, size);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(size, i);
+    ctx.stroke();
+  }
+
+  // Radial fade mask
+  ctx.globalCompositeOperation = 'destination-in';
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+  grad.addColorStop(0.7, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export interface XRManagerCallbacks {
+  onSurfaceStateChange: (ready: boolean) => void;
+  onModeChange: (screen: ScreenMode, platform: PlatformMode) => void;
+  onLabelsFrame: (labels: FloatingLabelData[], camera: THREE.Camera, width: number, height: number) => void;
+  onSessionEnded: () => void;
+  onError: (msg: string) => void;
+}
+
+const _raycaster = new THREE.Raycaster();
+const _ndc = new THREE.Vector2();
+const _hitPoint = new THREE.Vector3();
+const _localHit = new THREE.Vector3();
+const _dragPlane = new THREE.Plane();
+const _planeNormal = new THREE.Vector3();
+const _labWorldPos = new THREE.Vector3();
+const _dragOffset = new THREE.Vector3();
+
+export class XRSceneManager {
+  public readonly scene = new THREE.Scene();
+  public readonly camera: THREE.PerspectiveCamera;
+  public readonly controls: OrbitControls;
+
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly isSoftwareGl: boolean;
+  private readonly engine: ExperimentEngine;
+  private readonly callbacks: XRManagerCallbacks;
+
+  private readonly benchMesh: THREE.Mesh;
+  private readonly benchGridMesh: THREE.Mesh;
+  private readonly shadowCatcher: THREE.Mesh;
+  private readonly reticleGroup = new THREE.Group();
+  private readonly keyLight: THREE.DirectionalLight;
+
+  private xrSession: XRSession | null = null;
+  private hitTestSource: XRHitTestSource | null = null;
+  private hitTestRequested = false;
+  private surfaceDetected = false;
+  private currentScreen: ScreenMode = 'menu';
+  private platformMode: PlatformMode = 'fallback-3d';
+
+  private targetScale = 1.0;
+  private targetRotY = 0;
+  private draggingId: string | null = null;
+
+  private cameraStream: MediaStream | null = null;
+  private cameraBgActive = false;
+
+  private clock = new THREE.Clock();
+  private loopRunning = false;
+  private frameTimer = 0;
+
+  constructor(
+    renderer: THREE.WebGLRenderer,
+    isSoftwareGl: boolean,
+    envTexture: THREE.Texture,
+    engine: ExperimentEngine,
+    callbacks: XRManagerCallbacks
+  ) {
+    this.renderer = renderer;
+    this.isSoftwareGl = isSoftwareGl;
+    this.engine = engine;
+    this.callbacks = callbacks;
+
+    const w = renderer.domElement.clientWidth || window.innerWidth;
+    const h = renderer.domElement.clientHeight || window.innerHeight;
+    this.camera = new THREE.PerspectiveCamera(46, w / h, 0.03, 25);
+    this.camera.position.set(0.02, 0.34, 0.56);
+
+    this.scene.environment = envTexture;
+    this.scene.background = new THREE.Color(0x071220);
+    this.scene.fog = new THREE.FogExp2(0x071220, 0.42);
+
+    // Three-point studio lighting rig
+    const hemi = new THREE.HemisphereLight(0xcbe8ff, 0x162436, 1.0);
+    this.scene.add(hemi);
+
+    this.keyLight = new THREE.DirectionalLight(0xfff5e8, 2.1);
+    this.keyLight.position.set(0.6, 1.2, 0.7);
+    this.keyLight.castShadow = !isSoftwareGl;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.camera.near = 0.2;
+    this.keyLight.shadow.camera.far = 3.5;
+    const d = 0.65;
+    this.keyLight.shadow.camera.left = -d;
+    this.keyLight.shadow.camera.right = d;
+    this.keyLight.shadow.camera.top = d;
+    this.keyLight.shadow.camera.bottom = -d;
+    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.normalBias = 0.015;
+    this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
+
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.75);
+    rimLight.position.set(-0.7, 0.6, -0.8);
+    this.scene.add(rimLight);
+
+    // Fallback virtual lab bench disc
+    const benchGeo = new THREE.CylinderGeometry(0.55, 0.56, 0.02, 48);
+    const benchMat = new THREE.MeshStandardMaterial({
+      color: 0x0e1c2c,
+      roughness: 0.76,
+      metalness: 0.14,
+    });
+    this.benchMesh = new THREE.Mesh(benchGeo, benchMat);
+    this.benchMesh.position.y = -0.011;
+    this.benchMesh.receiveShadow = true;
+    this.engine.labRoot.add(this.benchMesh);
+
+    const gridTex = createARGridTexture();
+    gridTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    this.benchGridMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, 0.9),
+      new THREE.MeshBasicMaterial({
+        map: gridTex,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+    );
+    this.benchGridMesh.rotation.x = -Math.PI / 2;
+    this.benchGridMesh.position.y = 0.001;
+    this.engine.labRoot.add(this.benchGridMesh);
+
+    // Shadow-catcher ground plane for AR & camera background mode
+    this.shadowCatcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 1.4),
+      new THREE.ShadowMaterial({ opacity: 0.44 })
+    );
+    this.shadowCatcher.rotation.x = -Math.PI / 2;
+    this.shadowCatcher.position.y = 0.0005;
+    this.shadowCatcher.receiveShadow = true;
+    this.engine.labRoot.add(this.shadowCatcher);
+
+    this.scene.add(this.engine.labRoot);
+
+    // AR Reticle + Teal Translucent Plane Grid
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.055, 0.072, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x4ee0b5, side: THREE.DoubleSide })
+    );
+    this.reticleGroup.add(ring);
+
+    const centerDot = new THREE.Mesh(
+      new THREE.CircleGeometry(0.012, 20).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x4ee0b5, side: THREE.DoubleSide })
+    );
+    this.reticleGroup.add(centerDot);
+
+    const arGrid = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.55, 0.55).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        map: gridTex,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      })
+    );
+    arGrid.position.y = -0.001;
+    this.reticleGroup.add(arGrid);
+
+    this.reticleGroup.matrixAutoUpdate = false;
+    this.reticleGroup.visible = false;
+    this.scene.add(this.reticleGroup);
+
+    // OrbitControls for Fallback 3D mode
+    this.controls = new OrbitControls(this.camera, renderer.domElement);
+    this.controls.enableDamping = !isSoftwareGl;
+    this.controls.dampingFactor = 0.07;
+    this.controls.target.set(0, 0.11, 0);
+    this.controls.minDistance = 0.34;
+    this.controls.maxDistance = 1.5;
+    this.controls.maxPolarAngle = Math.PI * 0.485;
+    this.controls.minPolarAngle = 0.15;
+    this.controls.enablePan = false;
+    this.controls.update();
+
+    this.bindEvents();
+  }
+
+  public static async isWebXRARSupported(): Promise<boolean> {
+    if (!('xr' in navigator) || !navigator.xr) return false;
+    try {
+      return await navigator.xr.isSessionSupported('immersive-ar');
+    } catch {
+      return false;
+    }
+  }
+
+  private bindEvents(): void {
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('resize', this.onResize);
+  }
+
+  public dispose(): void {
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('resize', this.onResize);
+    this.stopLoop();
+    void this.endXRSession();
+    this.stopCameraBackground();
+  }
+
+  private onResize = (): void => {
+    if (this.xrSession) return;
+    const parent = this.renderer.domElement.parentElement;
+    const w = parent?.clientWidth || window.innerWidth;
+    const h = parent?.clientHeight || window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  private updateNDC(clientX: number, clientY: number): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    _ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    _ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  private getActiveCamera(): THREE.Camera {
+    return this.xrSession ? this.renderer.xr.getCamera() : this.camera;
+  }
+
+  private onPointerDown = (e: PointerEvent): void => {
+    if (this.currentScreen !== 'experiment') return;
+
+    const proxies = this.engine.getHitProxies();
+    if (proxies.length === 0) return;
+
+    this.updateNDC(e.clientX, e.clientY);
+    const cam = this.getActiveCamera();
+    _raycaster.setFromCamera(_ndc, cam);
+
+    const hits = _raycaster.intersectObjects(proxies, false);
+    if (hits.length > 0) {
+      const id = hits[0].object.userData.apparatusId as string | undefined;
+      if (!id) return;
+
+      this.draggingId = id;
+      this.engine.setDragging(id);
+      this.controls.enabled = false;
+      labAudio.playTap();
+
+      // Build horizontal plane at lab table surface in world space
+      this.engine.labRoot.updateMatrixWorld(true);
+      _labWorldPos.setFromMatrixPosition(this.engine.labRoot.matrixWorld);
+      _planeNormal.set(0, 1, 0).transformDirection(this.engine.labRoot.matrixWorld).normalize();
+      _dragPlane.setFromNormalAndCoplanarPoint(_planeNormal, _labWorldPos);
+
+      if (_raycaster.ray.intersectPlane(_dragPlane, _hitPoint)) {
+        const inst = this.engine.getApparatusInstance(id);
+        if (inst) {
+          _localHit.copy(_hitPoint);
+          this.engine.labRoot.worldToLocal(_localHit);
+          _dragOffset.copy(inst.group.position).sub(_localHit);
+          _dragOffset.y = 0;
+        }
+      }
+    }
+  };
+
+  private onPointerMove = (e: PointerEvent): void => {
+    if (!this.draggingId || this.currentScreen !== 'experiment') return;
+
+    this.updateNDC(e.clientX, e.clientY);
+    const cam = this.getActiveCamera();
+    _raycaster.setFromCamera(_ndc, cam);
+
+    if (_raycaster.ray.intersectPlane(_dragPlane, _hitPoint)) {
+      _localHit.copy(_hitPoint);
+      this.engine.labRoot.worldToLocal(_localHit);
+      _localHit.add(_dragOffset);
+
+      _localHit.x = THREE.MathUtils.clamp(_localHit.x, -0.36, 0.36);
+      _localHit.z = THREE.MathUtils.clamp(_localHit.z, -0.26, 0.34);
+      _localHit.y = 0;
+
+      this.engine.moveDraggedToLocal(this.draggingId, _localHit);
+    }
+  };
+
+  private onPointerUp = (): void => {
+    if (!this.draggingId) return;
+    const id = this.draggingId;
+    this.draggingId = null;
+    this.engine.tryDrop(id);
+    if (!this.xrSession) {
+      this.controls.enabled = true;
+    }
+  };
+
+  public async launchExperiment(overlayRoot: HTMLElement, preferAR: boolean): Promise<void> {
+    this.targetScale = 1.0;
+    this.targetRotY = 0;
+    this.engine.labRoot.scale.setScalar(1);
+    this.engine.labRoot.rotation.set(0, 0, 0);
+
+    if (preferAR && (await XRSceneManager.isWebXRARSupported())) {
+      try {
+        await this.startARSession(overlayRoot);
+        return;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to start AR session.';
+        this.callbacks.onError(`AR session unavailable (${message}). Launching 3D Lab mode.`);
+      }
+    }
+
+    this.enterFallback3D();
+  }
+
+  private async startARSession(overlayRoot: HTMLElement): Promise<void> {
+    if (!navigator.xr) throw new Error('WebXR unavailable');
+
+    this.stopLoop();
+    const session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['hit-test'],
+      optionalFeatures: ['dom-overlay', 'local-floor'],
+      domOverlay: { root: overlayRoot },
+    });
+
+    this.xrSession = session;
+    this.platformMode = 'webxr-ar';
+    this.hitTestRequested = false;
+    this.hitTestSource = null;
+    this.surfaceDetected = false;
+
+    // Transparent background + hide solid virtual bench in AR
+    this.scene.background = null;
+    this.scene.fog = null;
+    this.benchMesh.visible = false;
+    this.benchGridMesh.visible = false;
+    this.controls.enabled = false;
+    this.engine.labRoot.visible = false;
+
+    session.addEventListener('end', () => {
+      this.xrSession = null;
+      this.hitTestSource = null;
+      this.hitTestRequested = false;
+      this.reticleGroup.visible = false;
+      this.callbacks.onSessionEnded();
+    });
+
+    await this.renderer.xr.setSession(session);
+    this.enterSurfacePlacementMode();
+    this.startLoop();
+  }
+
+  public enterSurfacePlacementMode(): void {
+    if (this.xrSession) {
+      this.currentScreen = 'surface';
+      this.surfaceDetected = false;
+      this.engine.labRoot.visible = false;
+      this.reticleGroup.visible = false;
+      this.callbacks.onSurfaceStateChange(false);
+      this.callbacks.onModeChange('surface', 'webxr-ar');
+    } else {
+      // In Fallback 3D mode, "Move lab" briefly resets camera & bench orientation
+      this.camera.position.set(0.02, 0.34, 0.56);
+      this.controls.target.set(0, 0.11, 0);
+      this.controls.update();
+      this.targetRotY = 0;
+      this.currentScreen = 'experiment';
+      this.callbacks.onModeChange('experiment', 'fallback-3d');
+    }
+  }
+
+  public placeLabAtReticle(): boolean {
+    if (!this.xrSession || !this.surfaceDetected) return false;
+    this.engine.labRoot.position.setFromMatrixPosition(this.reticleGroup.matrix);
+    this.engine.labRoot.visible = true;
+    this.reticleGroup.visible = false;
+
+    // Keep shadow light centered over placed lab
+    this.keyLight.position.set(
+      this.engine.labRoot.position.x + 0.6,
+      this.engine.labRoot.position.y + 1.2,
+      this.engine.labRoot.position.z + 0.7
+    );
+    this.keyLight.target.position.copy(this.engine.labRoot.position);
+
+    this.currentScreen = 'experiment';
+    labAudio.playSuccess();
+    this.callbacks.onModeChange('experiment', 'webxr-ar');
+    return true;
+  }
+
+  public enterFallback3D(): void {
+    this.platformMode = 'fallback-3d';
+    this.currentScreen = 'experiment';
+    this.engine.labRoot.position.set(0, 0, 0);
+    this.engine.labRoot.visible = true;
+    this.reticleGroup.visible = false;
+
+    this.applyFallbackBackdrop();
+
+    this.camera.position.set(0.02, 0.34, 0.56);
+    this.controls.target.set(0, 0.11, 0);
+    this.controls.enabled = true;
+    this.controls.update();
+
+    this.keyLight.position.set(0.6, 1.2, 0.7);
+    this.keyLight.target.position.set(0, 0, 0);
+
+    this.callbacks.onModeChange('experiment', 'fallback-3d');
+    this.startLoop();
+  }
+
+  private applyFallbackBackdrop(): void {
+    if (this.cameraBgActive) {
+      this.scene.background = null;
+      this.scene.fog = null;
+      this.benchMesh.visible = false;
+      this.benchGridMesh.visible = true;
+    } else {
+      this.scene.background = new THREE.Color(0x071220);
+      this.scene.fog = new THREE.FogExp2(0x071220, 0.42);
+      this.benchMesh.visible = true;
+      this.benchGridMesh.visible = true;
+    }
+  }
+
+  public async toggleCameraBackground(videoEl: HTMLVideoElement): Promise<boolean> {
+    if (this.cameraBgActive) {
+      this.stopCameraBackground(videoEl);
+      return false;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.callbacks.onError('Camera access is not supported in this browser.');
+      return false;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      this.cameraStream = stream;
+      videoEl.srcObject = stream;
+      videoEl.classList.remove('hidden');
+      await videoEl.play();
+      this.cameraBgActive = true;
+      this.applyFallbackBackdrop();
+      return true;
+    } catch {
+      this.callbacks.onError('Camera permission denied or unavailable.');
+      return false;
+    }
+  }
+
+  public stopCameraBackground(videoEl?: HTMLVideoElement): void {
+    if (this.cameraStream) {
+      this.cameraStream.getTracks().forEach((t) => t.stop());
+      this.cameraStream = null;
+    }
+    if (videoEl) {
+      videoEl.srcObject = null;
+      videoEl.classList.add('hidden');
+    }
+    this.cameraBgActive = false;
+    if (!this.xrSession) {
+      this.applyFallbackBackdrop();
+    }
+  }
+
+  public isCameraBackgroundActive(): boolean {
+    return this.cameraBgActive;
+  }
+
+  public setTableScale(scale: number): void {
+    this.targetScale = THREE.MathUtils.clamp(scale, 0.5, 2.5);
+  }
+
+  public rotateLab(deltaDeg: number): void {
+    this.targetRotY += THREE.MathUtils.degToRad(deltaDeg);
+    labAudio.playTap();
+  }
+
+  public async exitToMenu(videoEl?: HTMLVideoElement): Promise<void> {
+    this.currentScreen = 'menu';
+    this.stopCameraBackground(videoEl);
+    await this.endXRSession();
+    this.stopLoop();
+  }
+
+  private async endXRSession(): Promise<void> {
+    if (this.xrSession) {
+      const s = this.xrSession;
+      this.xrSession = null;
+      try {
+        await s.end();
+      } catch {
+        // Session may already be ended by browser
+      }
+    }
+  }
+
+  private startLoop(): void {
+    if (this.loopRunning) return;
+    this.loopRunning = true;
+    this.clock.start();
+
+    if (this.xrSession || !this.isSoftwareGl) {
+      this.renderer.setAnimationLoop(this.tick);
+    } else {
+      this.tickSoftware(0);
+    }
+  }
+
+  private stopLoop(): void {
+    this.loopRunning = false;
+    this.renderer.setAnimationLoop(null);
+    if (this.frameTimer) {
+      window.clearTimeout(this.frameTimer);
+      this.frameTimer = 0;
+    }
+  }
+
+  private afterDraw(cb: () => void): void {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (gl && typeof gl.fenceSync === 'function') {
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (!this.loopRunning) {
+          if (sync) gl.deleteSync(sync);
+          return;
+        }
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          this.frameTimer = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          this.frameTimer = window.setTimeout(cb, 80);
+        }
+      };
+      this.frameTimer = window.setTimeout(poll, 5);
+    } else {
+      this.frameTimer = window.setTimeout(cb, 80);
+    }
+  }
+
+  private tickSoftware = (_timestamp: number): void => {
+    if (!this.loopRunning) return;
+    this.tick(performance.now());
+    this.afterDraw(() => this.tickSoftware(performance.now()));
+  };
+
+  private tick = (_time: number, frame?: XRFrame): void => {
+    const delta = this.clock.getDelta();
+    const elapsed = this.clock.getElapsedTime();
+
+    // Handle WebXR Hit Test when in surface placement mode
+    if (frame && this.xrSession) {
+      const refSpace = this.renderer.xr.getReferenceSpace();
+      if (!this.hitTestRequested && refSpace) {
+        this.hitTestRequested = true;
+        void this.xrSession.requestReferenceSpace('viewer').then((viewerSpace) => {
+          return this.xrSession?.requestHitTestSource?.({ space: viewerSpace });
+        }).then((source) => {
+          if (source) this.hitTestSource = source;
+        }).catch(() => {
+          // Hit-test not ready
+        });
+      }
+
+      if (this.currentScreen === 'surface' && this.hitTestSource && refSpace) {
+        const results = frame.getHitTestResults(this.hitTestSource);
+        if (results.length > 0) {
+          const pose = results[0].getPose(refSpace);
+          if (pose) {
+            this.reticleGroup.visible = true;
+            this.reticleGroup.matrix.fromArray(pose.transform.matrix);
+            if (!this.surfaceDetected) {
+              this.surfaceDetected = true;
+              this.callbacks.onSurfaceStateChange(true);
+            }
+          }
+        }
+      }
+    }
+
+    // Smoothly damp lab scale & rotation
+    const curScale = this.engine.labRoot.scale.x;
+    const nextScale = THREE.MathUtils.damp(curScale, this.targetScale, 10, delta);
+    this.engine.labRoot.scale.setScalar(nextScale);
+    this.engine.labRoot.rotation.y = THREE.MathUtils.damp(
+      this.engine.labRoot.rotation.y,
+      this.targetRotY,
+      10,
+      delta
+    );
+
+    if (!this.xrSession && this.controls.enabled) {
+      this.controls.update();
+    }
+
+    this.engine.update(delta, elapsed);
+
+    const activeCam = this.getActiveCamera();
+    this.renderer.render(this.scene, activeCam);
+
+    if (this.currentScreen === 'experiment') {
+      const w = this.renderer.domElement.clientWidth || window.innerWidth;
+      const h = this.renderer.domElement.clientHeight || window.innerHeight;
+      const labels = this.engine.getFloatingLabels();
+      this.callbacks.onLabelsFrame(labels, activeCam, w, h);
+    }
+  };
+
+  public getPlatformMode(): PlatformMode {
+    return this.platformMode;
+  }
+}

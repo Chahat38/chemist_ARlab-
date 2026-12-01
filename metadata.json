@@ -1,0 +1,6 @@
+{
+  "name": "AR Chemistry Practical Lab",
+  "description": "Interactive WebXR augmented reality and 3D chemistry practical laboratory with procedural apparatus, guided experiments, and real-time chemical reaction simulations.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}

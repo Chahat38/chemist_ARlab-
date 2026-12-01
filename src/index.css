@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --panel-navy: rgba(15, 30, 45, 0.86);
+    --panel-navy-solid: rgba(12, 24, 38, 0.94);
+    --teal-accent: #4ee0b5;
+  }
+
+  html,
+  body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    touch-action: manipulation;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-chem {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.lab-panel {
+  background: var(--panel-navy);
+  border: 1px solid rgba(78, 224, 181, 0.22);
+  box-shadow: 0 14px 36px rgba(3, 9, 18, 0.45);
+}
+
+.lab-menu-glass {
+  background: rgba(15, 30, 45, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: 0 24px 60px rgba(2, 8, 18, 0.6);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* Blurred procedural lab backdrop for Menu screen */
+.lab-backdrop-scene {
+  background:
+    radial-gradient(circle at 18% 22%, rgba(78, 224, 181, 0.16) 0%, transparent 44%),
+    radial-gradient(circle at 82% 28%, rgba(56, 189, 248, 0.14) 0%, transparent 46%),
+    radial-gradient(circle at 52% 85%, rgba(251, 146, 60, 0.12) 0%, transparent 42%),
+    linear-gradient(155deg, #060f1a 0%, #0b1b2b 52%, #071320 100%);
+}
+
+/* Custom Range Slider for Table Size */
+input[type='range'].lab-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+  outline: none;
+}
+
+input[type='range'].lab-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #4ee0b5;
+  border: 3px solid #0b1929;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(78, 224, 181, 0.45);
+}
+
+input[type='range'].lab-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #4ee0b5;
+  border: 3px solid #0b1929;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(78, 224, 181, 0.45);
+}
+
+/* Floating 3D-to-2D CSS Labels */
+.floating-label-3d {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate3d(-9999px, -9999px, 0);
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: opacity 0.18s ease;
+}
+
+.floating-label-card {
+  transform: translate(-50%, -100%);
+  background: rgba(11, 24, 38, 0.9);
+  border: 1px solid rgba(78, 224, 181, 0.42);
+  border-radius: 10px;
+  padding: 5px 10px;
+  color: #f1f5f9;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+}
+
+.floating-label-card.is-destination {
+  border-color: #4ee0b5;
+  background: rgba(11, 34, 42, 0.92);
+}
+
+.floating-label-card.is-result {
+  border-color: #fbbf24;
+  background: rgba(24, 28, 40, 0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

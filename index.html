@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>AR Chemistry Practical Lab</title>
+    <meta name="description" content="Interactive WebXR augmented reality and 3D chemistry practical laboratory with procedural apparatus, guided experiments, and real-time chemical reaction simulations." />
+    <meta property="og:title" content="AR Chemistry Practical Lab" />
+    <meta property="og:description" content="Interactive WebXR augmented reality and 3D chemistry practical laboratory with guided steps and real-time chemical simulations." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-[#07111d] text-slate-100 antialiased selection:bg-[#4ee0b5]/30 selection:text-white overflow-hidden">
+    <!-- Optional Camera Background Video (for non-WebXR Camera Background Mode) -->
+    <video id="camera-bg-video" class="fixed inset-0 w-full h-full object-cover hidden pointer-events-none z-0" autoplay playsinline muted></video>
+
+    <!-- WebGL Canvas Host -->
+    <div id="webgl-host" class="fixed inset-0 w-full h-full z-10"></div>
+
+    <!-- Menu Screen (Rendered outside XR DOM overlay, fades when entering lab) -->
+    <div id="menu-root" class="fixed inset-0 z-30 overflow-y-auto"></div>
+
+    <!-- Persistent WebXR DOM Overlay Root -->
+    <div id="ar-overlay-root" class="fixed inset-0 z-20 pointer-events-none hidden"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
