@@ -116,7 +116,7 @@ input[type='range'].lab-slider::-moz-range-thumb {
   box-shadow: 0 2px 8px rgba(78, 224, 181, 0.45);
 }
 
-/* Floating 3D-to-2D CSS Labels */
+/* Side-Docked 3D-to-2D CSS Callout Labels */
 .floating-label-3d {
   position: absolute;
   top: 0;
@@ -128,20 +128,30 @@ input[type='range'].lab-slider::-moz-range-thumb {
 }
 
 .floating-label-card {
-  transform: translate(-50%, -100%);
-  background: rgba(11, 24, 38, 0.92);
-  border: 1px solid rgba(78, 224, 181, 0.42);
+  background: rgba(11, 24, 38, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.45);
   border-radius: 8px;
-  padding: 3px 8px;
+  padding: 4px 8px;
   color: #f1f5f9;
-  white-space: nowrap;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+  max-width: 132px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+}
+
+.floating-label-card.is-left {
+  transform: translate(0, -50%);
+  text-align: left;
+}
+
+.floating-label-card.is-right {
+  transform: translate(-100%, -50%);
+  text-align: right;
 }
 
 @media (min-width: 640px) {
   .floating-label-card {
     border-radius: 10px;
     padding: 5px 10px;
+    max-width: 196px;
   }
 }
 

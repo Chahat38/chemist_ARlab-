@@ -60,11 +60,62 @@ function createStrikerTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createWoodTextures(): { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+  const size = 256;
+  const mapCanvas = document.createElement('canvas');
+  mapCanvas.width = size;
+  mapCanvas.height = size;
+  const ctx = mapCanvas.getContext('2d')!;
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rctx = roughCanvas.getContext('2d')!;
+
+  ctx.fillStyle = '#a87648';
+  ctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#b4b4b4';
+  rctx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y++) {
+    const wave = Math.sin(y * 0.14) * 0.5 + Math.sin(y * 0.41 + 1.2) * 0.3;
+    const tone = Math.round(wave * 14);
+    ctx.fillStyle = tone >= 0 ? `rgba(235, 198, 152, ${tone * 0.012})` : `rgba(68, 38, 14, ${-tone * 0.015})`;
+    ctx.fillRect(0, y, size, 1);
+
+    const rVal = Math.max(120, Math.min(220, 172 - tone * 2));
+    rctx.fillStyle = `rgb(${rVal},${rVal},${rVal})`;
+    rctx.fillRect(0, y, size, 1);
+  }
+
+  for (let i = 0; i < 65; i++) {
+    const fy = Math.random() * size;
+    const fx = Math.random() * size;
+    const fw = 28 + Math.random() * 90;
+    ctx.fillStyle = 'rgba(72, 42, 18, 0.14)';
+    ctx.fillRect(fx, fy, fw, 1.2);
+  }
+
+  const map = new THREE.CanvasTexture(mapCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, roughnessMap };
+}
+
 export function createLabMaterials(_isSoftwareGl: boolean, maxAnisotropy: number): LabMaterialLibrary {
   const matchTex = createMatchboxTexture();
   matchTex.anisotropy = maxAnisotropy;
   const strikerTex = createStrikerTexture();
   strikerTex.anisotropy = maxAnisotropy;
+  const woodTex = createWoodTextures();
+  woodTex.map.anisotropy = maxAnisotropy;
+  woodTex.roughnessMap.anisotropy = maxAnisotropy;
 
   // Use physical clearcoat Fresnel reflections without a secondary transmission FBO pass:
   // keeps 60fps on mobile GPUs and ensures glass stays transparent over live AR camera feeds.
@@ -134,7 +185,9 @@ export function createLabMaterials(_isSoftwareGl: boolean, maxAnisotropy: number
   });
 
   const wood = new THREE.MeshStandardMaterial({
-    color: 0xb07c4f,
+    map: woodTex.map,
+    roughnessMap: woodTex.roughnessMap,
+    color: 0xdcc5ab,
     metalness: 0.02,
     roughness: 0.78,
   });

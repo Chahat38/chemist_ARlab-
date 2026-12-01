@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { LabMaterialLibrary } from '../apparatus/materials.ts';
+import { ChemistryLabEnvironment } from '../environment/labRoom.ts';
 import type { ExperimentEngine } from '../experiments/engine.ts';
 import type { FloatingLabelData, PlatformMode, ScreenMode } from '../types.ts';
 import { labAudio } from '../utils/audio.ts';
@@ -74,6 +76,7 @@ export class XRSceneManager {
   private readonly benchMesh: THREE.Mesh;
   private readonly benchGridMesh: THREE.Mesh;
   private readonly shadowCatcher: THREE.Mesh;
+  private readonly labRoom: ChemistryLabEnvironment;
   private readonly reticleGroup = new THREE.Group();
   private readonly keyLight: THREE.DirectionalLight;
 
@@ -107,6 +110,7 @@ export class XRSceneManager {
     isSoftwareGl: boolean,
     isMobile: boolean,
     envTexture: THREE.Texture,
+    materials: LabMaterialLibrary,
     engine: ExperimentEngine,
     callbacks: XRManagerCallbacks
   ) {
@@ -124,15 +128,19 @@ export class XRSceneManager {
     this.camera.position.set(0.02, 0.34, 0.56);
 
     this.scene.environment = envTexture;
-    this.scene.background = new THREE.Color(0x071220);
-    this.scene.fog = new THREE.FogExp2(0x071220, 0.42);
+    this.scene.background = new THREE.Color(0xc2ced9);
+    this.scene.fog = new THREE.Fog(0xc2ced9, 2.5, 7.2);
 
-    // Three-point studio lighting rig
-    const hemi = new THREE.HemisphereLight(0xcbe8ff, 0x162436, 1.0);
+    const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), isMobile ? 4 : 16);
+    this.labRoom = new ChemistryLabEnvironment(materials, maxAniso);
+    this.scene.add(this.labRoom.group);
+
+    // Balanced daylight + clinical lab overhead lighting rig
+    const hemi = new THREE.HemisphereLight(0xf3f7fc, 0x5c6670, 1.1);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff5e8, 2.1);
-    this.keyLight.position.set(0.6, 1.2, 0.7);
+    this.keyLight = new THREE.DirectionalLight(0xfff6ea, 2.05);
+    this.keyLight.position.set(0.65, 1.35, 0.75);
     this.keyLight.castShadow = !isSoftwareGl;
     const shadowRes = isMobile ? 512 : 1024;
     this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
@@ -148,9 +156,15 @@ export class XRSceneManager {
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.75);
-    rimLight.position.set(-0.7, 0.6, -0.8);
-    this.scene.add(rimLight);
+    // Cool natural daylight fill from left lab window
+    const windowFill = new THREE.DirectionalLight(0xd2e9ff, 0.85);
+    windowFill.position.set(-1.6, 0.95, 0.45);
+    this.scene.add(windowFill);
+
+    // Soft overhead room ceiling troffer bounce (zero extra shadow map cost)
+    const roomBounce = new THREE.PointLight(0xfff6ea, 1.35, 6.5, 1.35);
+    roomBounce.position.set(0, 1.62, 0.15);
+    this.scene.add(roomBounce);
 
     // Fallback virtual lab bench disc
     const benchGeo = new THREE.CylinderGeometry(0.55, 0.56, 0.02, 48);
@@ -231,9 +245,9 @@ export class XRSceneManager {
     this.controls.zoomSpeed = isMobile ? 0.85 : 1.0;
     this.controls.target.set(0, 0.11, 0);
     this.controls.minDistance = 0.34;
-    this.controls.maxDistance = 1.5;
-    this.controls.maxPolarAngle = Math.PI * 0.485;
-    this.controls.minPolarAngle = 0.15;
+    this.controls.maxDistance = 1.38;
+    this.controls.maxPolarAngle = Math.PI * 0.482;
+    this.controls.minPolarAngle = 0.2;
     this.controls.enablePan = false;
     this.controls.update();
 
@@ -278,6 +292,7 @@ export class XRSceneManager {
       this.overlayRootEl.removeEventListener('beforexrselect', this.onBeforeXRSelect as EventListener);
     }
     this.clearLabAnchor();
+    this.labRoom.dispose();
     this.stopLoop();
     void this.endXRSession();
     this.stopCameraBackground();
@@ -535,11 +550,13 @@ export class XRSceneManager {
     this.latestHitResult = null;
     this.clearLabAnchor();
 
-    // Transparent background + hide solid virtual bench in AR
+    // Transparent background + hide solid virtual bench & room in AR
     this.scene.background = null;
     this.scene.fog = null;
+    this.labRoom.setVisible(false);
     this.benchMesh.visible = false;
     this.benchGridMesh.visible = false;
+    this.shadowCatcher.visible = true;
     this.controls.enabled = false;
     this.engine.labRoot.visible = false;
 
@@ -645,13 +662,17 @@ export class XRSceneManager {
     if (this.cameraBgActive) {
       this.scene.background = null;
       this.scene.fog = null;
+      this.labRoom.setVisible(false);
       this.benchMesh.visible = false;
       this.benchGridMesh.visible = true;
+      this.shadowCatcher.visible = true;
     } else {
-      this.scene.background = new THREE.Color(0x071220);
-      this.scene.fog = new THREE.FogExp2(0x071220, 0.42);
-      this.benchMesh.visible = true;
-      this.benchGridMesh.visible = true;
+      this.scene.background = new THREE.Color(0xc2ced9);
+      this.scene.fog = new THREE.Fog(0xc2ced9, 2.5, 7.2);
+      this.labRoom.setVisible(true);
+      this.benchMesh.visible = false;
+      this.benchGridMesh.visible = false;
+      this.shadowCatcher.visible = false;
     }
   }
 

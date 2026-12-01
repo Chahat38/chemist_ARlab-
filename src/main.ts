@@ -44,7 +44,7 @@ function bootstrap(): void {
 
   let xrSupported = false;
 
-  const xrManager = new XRSceneManager(renderer, isSoftwareGl, isMobile, envTexture, engine, {
+  const xrManager = new XRSceneManager(renderer, isSoftwareGl, isMobile, envTexture, materials, engine, {
     onSurfaceStateChange: (ready) => {
       overlayUI.setSurfaceReady(ready);
     },
