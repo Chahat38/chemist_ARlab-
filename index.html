@@ -13,18 +13,18 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-[#07111d] text-slate-100 antialiased selection:bg-[#4ee0b5]/30 selection:text-white overflow-hidden">
+  <body class="bg-[#07111d] text-slate-100 antialiased selection:bg-[#4ee0b5]/30 selection:text-white overflow-hidden h-dvh w-screen">
     <!-- Optional Camera Background Video (for non-WebXR Camera Background Mode) -->
-    <video id="camera-bg-video" class="fixed inset-0 w-full h-full object-cover hidden pointer-events-none z-0" autoplay playsinline muted></video>
+    <video id="camera-bg-video" class="fixed inset-0 w-full h-dvh object-cover hidden pointer-events-none z-0" autoplay playsinline muted></video>
 
     <!-- WebGL Canvas Host -->
-    <div id="webgl-host" class="fixed inset-0 w-full h-full z-10"></div>
+    <div id="webgl-host" class="fixed inset-0 w-full h-dvh z-10 touch-none"></div>
 
     <!-- Menu Screen (Rendered outside XR DOM overlay, fades when entering lab) -->
-    <div id="menu-root" class="fixed inset-0 z-30 overflow-y-auto"></div>
+    <div id="menu-root" class="fixed inset-0 h-dvh z-30 overflow-y-auto overscroll-contain touch-pan-y"></div>
 
     <!-- Persistent WebXR DOM Overlay Root -->
-    <div id="ar-overlay-root" class="fixed inset-0 z-20 pointer-events-none hidden"></div>
+    <div id="ar-overlay-root" class="fixed inset-0 h-dvh z-20 pointer-events-none hidden touch-none"></div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

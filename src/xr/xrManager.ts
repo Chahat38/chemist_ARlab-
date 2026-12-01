@@ -85,6 +85,10 @@ export class XRSceneManager {
   private targetScale = 1.0;
   private targetRotY = 0;
   private draggingId: string | null = null;
+  private activePointerId: number | null = null;
+  private overlayRootEl: HTMLElement | null = null;
+  private latestHitResult: XRHitTestResult | null = null;
+  private labAnchor: XRAnchor | null = null;
 
   private cameraStream: MediaStream | null = null;
   private cameraBgActive = false;
@@ -234,24 +238,56 @@ export class XRSceneManager {
   }
 
   private bindEvents(): void {
-    const dom = this.renderer.domElement;
-    dom.addEventListener('pointerdown', this.onPointerDown);
-    window.addEventListener('pointermove', this.onPointerMove);
-    window.addEventListener('pointerup', this.onPointerUp);
-    window.addEventListener('pointercancel', this.onPointerUp);
+    // Use capture phase on window so apparatus drag runs before OrbitControls and works in WebXR dom-overlay
+    window.addEventListener('pointerdown', this.onPointerDown, { capture: true });
+    window.addEventListener('pointermove', this.onPointerMove, { capture: true });
+    window.addEventListener('pointerup', this.onPointerUp, { capture: true });
+    window.addEventListener('pointercancel', this.onPointerUp, { capture: true });
     window.addEventListener('resize', this.onResize);
   }
 
   public dispose(): void {
-    const dom = this.renderer.domElement;
-    dom.removeEventListener('pointerdown', this.onPointerDown);
-    window.removeEventListener('pointermove', this.onPointerMove);
-    window.removeEventListener('pointerup', this.onPointerUp);
-    window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('pointerdown', this.onPointerDown, { capture: true });
+    window.removeEventListener('pointermove', this.onPointerMove, { capture: true });
+    window.removeEventListener('pointerup', this.onPointerUp, { capture: true });
+    window.removeEventListener('pointercancel', this.onPointerUp, { capture: true });
     window.removeEventListener('resize', this.onResize);
+    if (this.overlayRootEl) {
+      this.overlayRootEl.removeEventListener('beforexrselect', this.onBeforeXRSelect as EventListener);
+    }
+    this.clearLabAnchor();
     this.stopLoop();
     void this.endXRSession();
     this.stopCameraBackground();
+  }
+
+  private applyResponsiveCameraPose(resetPosition: boolean): void {
+    const parent = this.renderer.domElement.parentElement;
+    const w = parent?.clientWidth || window.innerWidth;
+    const h = parent?.clientHeight || window.innerHeight;
+    const aspect = Math.max(w / Math.max(h, 1), 0.35);
+
+    this.camera.aspect = aspect;
+    if (aspect < 1) {
+      // Expand vertical FOV on portrait phones so the full 0.56m bench fits horizontally
+      const horizRad = THREE.MathUtils.degToRad(56);
+      const vFovRad = 2 * Math.atan(Math.tan(horizRad / 2) / aspect);
+      this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(vFovRad), 48, 76);
+      if (resetPosition) {
+        this.camera.position.set(0, 0.44, 0.84);
+        this.controls.target.set(0, 0.09, 0);
+      }
+    } else {
+      this.camera.fov = 46;
+      if (resetPosition) {
+        this.camera.position.set(0.02, 0.34, 0.56);
+        this.controls.target.set(0, 0.11, 0);
+      }
+    }
+    this.camera.updateProjectionMatrix();
+    if (resetPosition) {
+      this.controls.update();
+    }
   }
 
   private onResize = (): void => {
@@ -259,23 +295,47 @@ export class XRSceneManager {
     const parent = this.renderer.domElement.parentElement;
     const w = parent?.clientWidth || window.innerWidth;
     const h = parent?.clientHeight || window.innerHeight;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.applyResponsiveCameraPose(false);
     this.renderer.setSize(w, h);
   };
 
   private updateNDC(clientX: number, clientY: number): void {
+    if (this.xrSession) {
+      const w = window.innerWidth || 1;
+      const h = window.innerHeight || 1;
+      _ndc.x = (clientX / w) * 2 - 1;
+      _ndc.y = -(clientY / h) * 2 + 1;
+      return;
+    }
     const rect = this.renderer.domElement.getBoundingClientRect();
-    _ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    _ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    const w = rect.width || window.innerWidth || 1;
+    const h = rect.height || window.innerHeight || 1;
+    _ndc.x = ((clientX - rect.left) / w) * 2 - 1;
+    _ndc.y = -((clientY - rect.top) / h) * 2 + 1;
   }
 
   private getActiveCamera(): THREE.Camera {
-    return this.xrSession ? this.renderer.xr.getCamera() : this.camera;
+    if (this.xrSession) {
+      const xrCam = this.renderer.xr.getCamera();
+      const subCam = xrCam.cameras && xrCam.cameras.length > 0 ? xrCam.cameras[0] : xrCam;
+      return subCam;
+    }
+    return this.camera;
   }
+
+  private onBeforeXRSelect = (e: Event): void => {
+    const target = e.target as HTMLElement | null;
+    if (this.currentScreen === 'experiment' || target?.closest('button, input, label, #learn-modal')) {
+      e.preventDefault();
+    }
+  };
 
   private onPointerDown = (e: PointerEvent): void => {
     if (this.currentScreen !== 'experiment') return;
+    if (!e.isPrimary) return;
+
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, label, #learn-modal, #menu-root')) return;
 
     const proxies = this.engine.getHitProxies();
     if (proxies.length === 0) return;
@@ -289,7 +349,12 @@ export class XRSceneManager {
       const id = hits[0].object.userData.apparatusId as string | undefined;
       if (!id) return;
 
+      // Prevent OrbitControls from hijacking touch drag on mobile
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+
       this.draggingId = id;
+      this.activePointerId = e.pointerId;
       this.engine.setDragging(id);
       this.controls.enabled = false;
       labAudio.playTap();
@@ -314,7 +379,9 @@ export class XRSceneManager {
 
   private onPointerMove = (e: PointerEvent): void => {
     if (!this.draggingId || this.currentScreen !== 'experiment') return;
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
 
+    if (e.cancelable) e.preventDefault();
     this.updateNDC(e.clientX, e.clientY);
     const cam = this.getActiveCamera();
     _raycaster.setFromCamera(_ndc, cam);
@@ -332,10 +399,13 @@ export class XRSceneManager {
     }
   };
 
-  private onPointerUp = (): void => {
+  private onPointerUp = (e: PointerEvent): void => {
     if (!this.draggingId) return;
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+
     const id = this.draggingId;
     this.draggingId = null;
+    this.activePointerId = null;
     this.engine.tryDrop(id);
     if (!this.xrSession) {
       this.controls.enabled = true;
@@ -361,13 +431,30 @@ export class XRSceneManager {
     this.enterFallback3D();
   }
 
+  private clearLabAnchor(): void {
+    if (this.labAnchor) {
+      try {
+        this.labAnchor.delete();
+      } catch {
+        // Ignore if session already ended
+      }
+      this.labAnchor = null;
+    }
+  }
+
   private async startARSession(overlayRoot: HTMLElement): Promise<void> {
     if (!navigator.xr) throw new Error('WebXR unavailable');
 
     this.stopLoop();
+    if (this.overlayRootEl !== overlayRoot) {
+      this.overlayRootEl?.removeEventListener('beforexrselect', this.onBeforeXRSelect as EventListener);
+      this.overlayRootEl = overlayRoot;
+      overlayRoot.addEventListener('beforexrselect', this.onBeforeXRSelect as EventListener);
+    }
+
     const session = await navigator.xr.requestSession('immersive-ar', {
       requiredFeatures: ['hit-test'],
-      optionalFeatures: ['dom-overlay', 'local-floor'],
+      optionalFeatures: ['dom-overlay', 'local-floor', 'anchors'],
       domOverlay: { root: overlayRoot },
     });
 
@@ -376,6 +463,8 @@ export class XRSceneManager {
     this.hitTestRequested = false;
     this.hitTestSource = null;
     this.surfaceDetected = false;
+    this.latestHitResult = null;
+    this.clearLabAnchor();
 
     // Transparent background + hide solid virtual bench in AR
     this.scene.background = null;
@@ -385,10 +474,18 @@ export class XRSceneManager {
     this.controls.enabled = false;
     this.engine.labRoot.visible = false;
 
+    session.addEventListener('select', () => {
+      if (this.currentScreen === 'surface' && this.surfaceDetected && this.reticleGroup.visible) {
+        this.placeLabAtReticle();
+      }
+    });
+
     session.addEventListener('end', () => {
+      this.clearLabAnchor();
       this.xrSession = null;
       this.hitTestSource = null;
       this.hitTestRequested = false;
+      this.latestHitResult = null;
       this.reticleGroup.visible = false;
       this.callbacks.onSessionEnded();
     });
@@ -399,18 +496,18 @@ export class XRSceneManager {
   }
 
   public enterSurfacePlacementMode(): void {
+    this.clearLabAnchor();
     if (this.xrSession) {
       this.currentScreen = 'surface';
       this.surfaceDetected = false;
+      this.latestHitResult = null;
       this.engine.labRoot.visible = false;
       this.reticleGroup.visible = false;
       this.callbacks.onSurfaceStateChange(false);
       this.callbacks.onModeChange('surface', 'webxr-ar');
     } else {
-      // In Fallback 3D mode, "Move lab" briefly resets camera & bench orientation
-      this.camera.position.set(0.02, 0.34, 0.56);
-      this.controls.target.set(0, 0.11, 0);
-      this.controls.update();
+      // In Fallback 3D mode, "Move lab" resets camera & bench orientation
+      this.applyResponsiveCameraPose(true);
       this.targetRotY = 0;
       this.currentScreen = 'experiment';
       this.callbacks.onModeChange('experiment', 'fallback-3d');
@@ -418,10 +515,27 @@ export class XRSceneManager {
   }
 
   public placeLabAtReticle(): boolean {
-    if (!this.xrSession || !this.surfaceDetected) return false;
+    if (!this.xrSession || !this.surfaceDetected || !this.reticleGroup.visible) {
+      return false;
+    }
+
     this.engine.labRoot.position.setFromMatrixPosition(this.reticleGroup.matrix);
     this.engine.labRoot.visible = true;
     this.reticleGroup.visible = false;
+
+    // Create a persistent XRAnchor on the detected surface when supported
+    const hitRes = this.latestHitResult as (XRHitTestResult & { createAnchor?: () => Promise<XRAnchor> }) | null;
+    if (hitRes && typeof hitRes.createAnchor === 'function') {
+      void hitRes.createAnchor().then((anchor) => {
+        if (this.currentScreen === 'experiment') {
+          this.labAnchor = anchor;
+        } else {
+          anchor.delete();
+        }
+      }).catch(() => {
+        // Anchors optional; world pose already set from hit-test matrix
+      });
+    }
 
     // Keep shadow light centered over placed lab
     this.keyLight.position.set(
@@ -445,9 +559,7 @@ export class XRSceneManager {
     this.reticleGroup.visible = false;
 
     this.applyFallbackBackdrop();
-
-    this.camera.position.set(0.02, 0.34, 0.56);
-    this.controls.target.set(0, 0.11, 0);
+    this.applyResponsiveCameraPose(true);
     this.controls.enabled = true;
     this.controls.update();
 
@@ -619,16 +731,40 @@ export class XRSceneManager {
 
       if (this.currentScreen === 'surface' && this.hitTestSource && refSpace) {
         const results = frame.getHitTestResults(this.hitTestSource);
-        if (results.length > 0) {
-          const pose = results[0].getPose(refSpace);
-          if (pose) {
-            this.reticleGroup.visible = true;
-            this.reticleGroup.matrix.fromArray(pose.transform.matrix);
-            if (!this.surfaceDetected) {
-              this.surfaceDetected = true;
-              this.callbacks.onSurfaceStateChange(true);
-            }
+        let horizontalPose: XRPose | null = null;
+        let horizontalHit: XRHitTestResult | null = null;
+
+        for (const res of results) {
+          const pose = res.getPose(refSpace);
+          // Column-major matrix[5] is Y component of surface normal; > 0.85 ensures a flat upward horizontal plane
+          if (pose && pose.transform.matrix[5] > 0.85) {
+            horizontalPose = pose;
+            horizontalHit = res;
+            break;
           }
+        }
+
+        if (horizontalPose && horizontalHit) {
+          this.reticleGroup.visible = true;
+          this.reticleGroup.matrix.fromArray(horizontalPose.transform.matrix);
+          this.latestHitResult = horizontalHit;
+          if (!this.surfaceDetected) {
+            this.surfaceDetected = true;
+            this.callbacks.onSurfaceStateChange(true);
+          }
+        } else {
+          this.reticleGroup.visible = false;
+          this.latestHitResult = null;
+          if (this.surfaceDetected) {
+            this.surfaceDetected = false;
+            this.callbacks.onSurfaceStateChange(false);
+          }
+        }
+      } else if (this.currentScreen === 'experiment' && this.labAnchor && refSpace) {
+        const anchorPose = frame.getPose(this.labAnchor.anchorSpace, refSpace);
+        if (anchorPose) {
+          const p = anchorPose.transform.position;
+          this.engine.labRoot.position.set(p.x, p.y, p.z);
         }
       }
     }
@@ -651,11 +787,11 @@ export class XRSceneManager {
     this.engine.update(delta, elapsed);
 
     const activeCam = this.getActiveCamera();
-    this.renderer.render(this.scene, activeCam);
+    this.renderer.render(this.scene, this.xrSession ? this.camera : activeCam);
 
     if (this.currentScreen === 'experiment') {
-      const w = this.renderer.domElement.clientWidth || window.innerWidth;
-      const h = this.renderer.domElement.clientHeight || window.innerHeight;
+      const w = this.xrSession ? window.innerWidth : (this.renderer.domElement.clientWidth || window.innerWidth);
+      const h = this.xrSession ? window.innerHeight : (this.renderer.domElement.clientHeight || window.innerHeight);
       const labels = this.engine.getFloatingLabels();
       this.callbacks.onLabelsFrame(labels, activeCam, w, h);
     }

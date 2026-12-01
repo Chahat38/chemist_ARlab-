@@ -71,26 +71,26 @@ export class AROverlayUI {
       <div id="floating-labels-layer" class="fixed inset-0 pointer-events-none overflow-hidden z-10"></div>
 
       <!-- Surface Detection Overlay (WebXR AR) -->
-      <div id="surface-view" class="fixed inset-0 flex flex-col justify-between p-4 sm:p-6 pointer-events-none hidden z-20">
-        <div class="flex justify-between items-start gap-3">
-          <div class="lab-panel rounded-2xl px-4 py-3 flex items-center gap-3 pointer-events-auto max-w-md">
-            <div class="shrink-0">${createAriMascotSvg(40)}</div>
+      <div id="surface-view" class="fixed inset-0 h-dvh flex flex-col justify-between safe-area-hud sm:p-6 pointer-events-none hidden z-20">
+        <div class="flex justify-between items-start gap-2.5">
+          <div class="lab-panel rounded-2xl px-3.5 py-2.5 flex items-center gap-3 pointer-events-auto max-w-md">
+            <div class="shrink-0">${createAriMascotSvg(38)}</div>
             <div>
-              <div class="text-[11px] font-semibold tracking-wider text-[#4ee0b5]">SURFACE DETECTION / AR</div>
-              <div id="surface-title" class="text-sm sm:text-base font-semibold text-white">Move phone slowly over a flat table…</div>
+              <div class="text-[10px] sm:text-[11px] font-semibold tracking-wider text-[#4ee0b5]">SURFACE DETECTION / AR</div>
+              <div id="surface-title" class="text-xs sm:text-base font-semibold text-white">Move phone slowly over a flat table…</div>
             </div>
           </div>
           <button
             type="button"
             id="surface-menu-btn"
-            class="pointer-events-auto min-h-[44px] px-4 py-2 rounded-xl lab-panel text-slate-200 hover:text-white text-sm font-medium whitespace-nowrap shrink-0"
+            class="pointer-events-auto min-h-[44px] px-3.5 py-2 rounded-xl lab-panel text-slate-200 hover:text-white text-xs sm:text-sm font-medium whitespace-nowrap shrink-0"
           >
             Menu
           </button>
         </div>
 
-        <div class="flex justify-center pb-4">
-          <div class="lab-panel rounded-2xl p-4 w-full max-w-sm flex flex-col gap-3 pointer-events-auto text-center">
+        <div class="flex justify-center pb-2">
+          <div class="lab-panel rounded-2xl p-3.5 sm:p-4 w-full max-w-sm flex flex-col gap-2.5 pointer-events-auto text-center">
             <p class="text-xs text-slate-300">Point at a well-lit tabletop until the teal grid locks onto the surface.</p>
             <button
               type="button"
@@ -98,32 +98,32 @@ export class AROverlayUI {
               disabled
               class="min-h-[48px] w-full rounded-xl bg-[#4ee0b5] disabled:bg-slate-700 disabled:text-slate-400 text-[#071824] font-display font-bold text-base transition-colors"
             >
-              Place lab
+              Scanning flat surface…
             </button>
           </div>
         </div>
       </div>
 
       <!-- Active Experiment Overlay -->
-      <div id="experiment-view" class="fixed inset-0 flex flex-col justify-between p-3 sm:p-5 pointer-events-none hidden z-20">
+      <div id="experiment-view" class="fixed inset-0 h-dvh flex flex-col justify-between safe-area-hud sm:p-5 pointer-events-none hidden z-20">
         <!-- Top Stack: Ari Instruction Card + Info Chip / Result Card -->
-        <div class="flex flex-col items-center gap-2 w-full">
-          <div class="lab-panel rounded-2xl p-3 sm:p-3.5 w-full max-w-xl pointer-events-auto">
-            <div class="flex items-start gap-3">
-              <div class="shrink-0 pt-0.5">${createAriMascotSvg(44)}</div>
+        <div class="flex flex-col items-center gap-1.5 sm:gap-2 w-full">
+          <div class="lab-panel rounded-2xl p-2.5 sm:p-3.5 w-full max-w-xl pointer-events-auto">
+            <div class="flex items-start gap-2.5 sm:gap-3">
+              <div class="shrink-0 pt-0.5">${createAriMascotSvg(38)}</div>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2">
-                  <span id="ari-mode-tag" class="text-[11px] font-semibold tracking-wider text-[#4ee0b5] truncate">THERMAL DECOMPOSITION / AR</span>
-                  <span id="ari-step-count" class="font-mono-chem text-[11px] text-slate-400 shrink-0">Step 1 / 5</span>
+                  <span id="ari-mode-tag" class="text-[10px] sm:text-[11px] font-semibold tracking-wider text-[#4ee0b5] truncate">THERMAL DECOMPOSITION / AR</span>
+                  <span id="ari-step-count" class="font-mono-chem text-[10px] sm:text-[11px] text-slate-400 shrink-0">Step 1 / 5</span>
                 </div>
-                <div id="ari-instruction" class="font-display text-sm sm:text-base font-semibold text-white mt-0.5 leading-snug"></div>
-                <div id="ari-hint" class="text-xs text-slate-300 mt-1 leading-snug"></div>
+                <div id="ari-instruction" class="font-display text-[13px] sm:text-base font-semibold text-white mt-0.5 leading-snug"></div>
+                <div id="ari-hint" class="text-[11px] sm:text-xs text-slate-300 mt-0.5 leading-snug"></div>
               </div>
               <button
                 type="button"
                 id="audio-mute-btn"
                 aria-label="Toggle sound"
-                class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/60 text-slate-200 hover:text-[#4ee0b5] text-xs font-medium shrink-0"
+                class="min-h-[44px] min-w-[44px] px-2 flex items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/60 text-slate-200 hover:text-[#4ee0b5] text-[11px] font-medium shrink-0"
               >
                 Sound
               </button>
@@ -131,24 +131,24 @@ export class AROverlayUI {
           </div>
 
           <!-- Chemistry Info Chip -->
-          <div id="info-chip" class="lab-panel rounded-xl px-3.5 py-2 w-full max-w-xl text-xs text-slate-200 leading-relaxed pointer-events-auto"></div>
+          <div id="info-chip" class="lab-panel rounded-xl px-3 py-1.5 sm:px-3.5 sm:py-2 w-full max-w-xl text-[11px] sm:text-xs text-slate-200 leading-snug pointer-events-auto"></div>
 
           <!-- Result Summary Card (shown upon completion) -->
-          <div id="result-card" class="lab-panel rounded-2xl p-3.5 sm:p-4 w-full max-w-xl pointer-events-auto hidden border-[#4ee0b5]/60">
-            <div class="text-[11px] font-semibold tracking-wider text-[#4ee0b5]">EXPERIMENT RESULT</div>
-            <div id="result-headline" class="font-display font-bold text-base text-white mt-0.5"></div>
+          <div id="result-card" class="lab-panel rounded-2xl p-3 sm:p-4 w-full max-w-xl pointer-events-auto hidden border-[#4ee0b5]/60">
+            <div class="text-[10px] sm:text-[11px] font-semibold tracking-wider text-[#4ee0b5]">EXPERIMENT RESULT</div>
+            <div id="result-headline" class="font-display font-bold text-sm sm:text-base text-white mt-0.5"></div>
             <p id="result-text" class="text-xs sm:text-sm text-slate-200 mt-1 leading-relaxed"></p>
-            <div id="result-eq" class="font-mono-chem text-xs sm:text-sm text-[#4ee0b5] mt-2 pt-2 border-t border-slate-700/60"></div>
+            <div id="result-eq" class="font-mono-chem text-xs sm:text-sm text-[#4ee0b5] mt-1.5 pt-1.5 border-t border-slate-700/60"></div>
           </div>
         </div>
 
         <!-- Bottom Controls Dock -->
         <div class="flex justify-center w-full">
-          <div class="lab-panel rounded-2xl p-3 w-full max-w-xl flex flex-col gap-2.5 pointer-events-auto">
+          <div class="lab-panel rounded-2xl p-2.5 sm:p-3 w-full max-w-xl flex flex-col gap-2 pointer-events-auto">
             <!-- Row 1: Table size slider + Turn buttons + Camera BG -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5">
-              <label class="flex items-center gap-2.5 flex-1 min-w-[170px]" for="table-size-slider">
-                <span class="text-xs font-medium text-slate-300 whitespace-nowrap">Table size</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="flex items-center gap-2 flex-1 min-w-[140px]" for="table-size-slider">
+                <span class="text-[11px] sm:text-xs font-medium text-slate-300 whitespace-nowrap">Table size</span>
                 <input
                   id="table-size-slider"
                   type="range"
@@ -158,28 +158,28 @@ export class AROverlayUI {
                   value="100"
                   class="lab-slider flex-1"
                 />
-                <span id="table-size-val" class="font-mono-chem text-xs text-[#4ee0b5] w-10 text-right">100%</span>
+                <span id="table-size-val" class="font-mono-chem text-[11px] sm:text-xs text-[#4ee0b5] w-9 text-right">100%</span>
               </label>
 
               <div class="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   id="turn-left-btn"
-                  class="min-h-[44px] px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-xs font-medium text-slate-100 whitespace-nowrap"
+                  class="min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap"
                 >
                   Turn left
                 </button>
                 <button
                   type="button"
                   id="turn-right-btn"
-                  class="min-h-[44px] px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-xs font-medium text-slate-100 whitespace-nowrap"
+                  class="min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap"
                 >
                   Turn right
                 </button>
                 <button
                   type="button"
                   id="camera-bg-btn"
-                  class="min-h-[44px] px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-sky-400/40 text-xs font-medium text-sky-200 whitespace-nowrap"
+                  class="min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-sky-400/40 text-[11px] sm:text-xs font-medium text-sky-200 whitespace-nowrap"
                 >
                   Camera BG
                 </button>
@@ -188,11 +188,11 @@ export class AROverlayUI {
 
             <!-- Row 2: Help me, Learn, Restart, Move lab, Menu -->
             <div class="grid grid-cols-5 gap-1.5">
-              <button type="button" id="btn-help" class="min-h-[44px] px-1.5 py-2 rounded-xl bg-[#4ee0b5]/15 hover:bg-[#4ee0b5]/25 border border-[#4ee0b5]/45 text-[#4ee0b5] text-xs font-semibold whitespace-nowrap">Help me</button>
-              <button type="button" id="btn-learn" class="min-h-[44px] px-1.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-xs font-medium whitespace-nowrap">Learn</button>
-              <button type="button" id="btn-restart" class="min-h-[44px] px-1.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-xs font-medium whitespace-nowrap">Restart</button>
-              <button type="button" id="btn-move" class="min-h-[44px] px-1.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-xs font-medium whitespace-nowrap">Move lab</button>
-              <button type="button" id="btn-menu" class="min-h-[44px] px-1.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-xs font-medium whitespace-nowrap">Menu</button>
+              <button type="button" id="btn-help" class="min-h-[44px] px-1 py-2 rounded-xl bg-[#4ee0b5]/15 hover:bg-[#4ee0b5]/25 border border-[#4ee0b5]/45 text-[#4ee0b5] text-[11px] sm:text-xs font-semibold whitespace-nowrap">Help me</button>
+              <button type="button" id="btn-learn" class="min-h-[44px] px-1 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[11px] sm:text-xs font-medium whitespace-nowrap">Learn</button>
+              <button type="button" id="btn-restart" class="min-h-[44px] px-1 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[11px] sm:text-xs font-medium whitespace-nowrap">Restart</button>
+              <button type="button" id="btn-move" class="min-h-[44px] px-1 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[11px] sm:text-xs font-medium whitespace-nowrap">Move lab</button>
+              <button type="button" id="btn-menu" class="min-h-[44px] px-1 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-100 text-[11px] sm:text-xs font-medium whitespace-nowrap">Menu</button>
             </div>
           </div>
         </div>
@@ -323,6 +323,7 @@ export class AROverlayUI {
   public setSurfaceReady(ready: boolean): void {
     this.surfaceReady = ready;
     this.placeLabBtn.disabled = !ready;
+    this.placeLabBtn.textContent = ready ? 'Place lab' : 'Scanning flat surface…';
     this.surfaceTitleEl.textContent = ready
       ? 'Surface ready – place your lab'
       : 'Move phone slowly over a flat table…';

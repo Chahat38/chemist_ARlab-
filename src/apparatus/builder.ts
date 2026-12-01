@@ -637,7 +637,7 @@ export function createApparatusInstance(spec: ApparatusSpec, mats: LabMaterialLi
       group = res.group;
       powderMesh = res.powderMesh;
       vaporAnchor = res.vaporAnchor;
-      hitProxy = addHitProxy(group, 0.09, 0.18, 0.09, 0.09);
+      hitProxy = addHitProxy(group, 0.13, 0.21, 0.13, 0.09);
       break;
     }
     case 'limewater-tube': {
@@ -645,31 +645,31 @@ export function createApparatusInstance(spec: ApparatusSpec, mats: LabMaterialLi
       group = res.group;
       liquidMesh = res.liquidMesh;
       bubbleAnchor = res.bubbleAnchor;
-      hitProxy = addHitProxy(group, 0.1, 0.18, 0.09, 0.09);
+      hitProxy = addHitProxy(group, 0.13, 0.2, 0.13, 0.09);
       break;
     }
     case 'delivery-tube': {
       group = buildDeliveryTube(mats);
-      hitProxy = addHitProxy(group, 0.22, 0.28, 0.07, 0.18);
+      hitProxy = addHitProxy(group, 0.24, 0.3, 0.12, 0.18);
       break;
     }
     case 'spirit-lamp': {
       const res = buildSpiritLamp(mats);
       group = res.group;
       flameAnchor = res.flameAnchor;
-      hitProxy = addHitProxy(group, 0.11, 0.12, 0.11, 0.06);
+      hitProxy = addHitProxy(group, 0.14, 0.15, 0.14, 0.065);
       break;
     }
     case 'matchbox': {
       const res = buildMatchbox(mats);
       group = res.group;
       matchStick = res.matchStick;
-      hitProxy = addHitProxy(group, 0.12, 0.06, 0.09, 0.03);
+      hitProxy = addHitProxy(group, 0.15, 0.1, 0.13, 0.04);
       break;
     }
     case 'tripod-gauze': {
       group = buildTripodAndGauze(mats);
-      hitProxy = addHitProxy(group, 0.13, 0.15, 0.13, 0.075);
+      hitProxy = addHitProxy(group, 0.14, 0.16, 0.14, 0.075);
       break;
     }
     case 'evaporating-dish': {
@@ -678,7 +678,7 @@ export function createApparatusInstance(spec: ApparatusSpec, mats: LabMaterialLi
       powderMesh = res.powderMesh;
       liquidMesh = res.liquidMesh;
       vaporAnchor = res.vaporAnchor;
-      hitProxy = addHitProxy(group, 0.12, 0.06, 0.12, 0.03);
+      hitProxy = addHitProxy(group, 0.15, 0.1, 0.15, 0.035);
       break;
     }
     case 'beaker': {
@@ -688,29 +688,29 @@ export function createApparatusInstance(spec: ApparatusSpec, mats: LabMaterialLi
       powderMesh = res.powderMesh;
       bubbleAnchor = res.bubbleAnchor;
       vaporAnchor = res.vaporAnchor;
-      hitProxy = addHitProxy(group, 0.1, 0.12, 0.1, 0.06);
+      hitProxy = addHitProxy(group, 0.14, 0.15, 0.14, 0.065);
       break;
     }
     case 'bar-magnet': {
       group = buildBarMagnet(mats);
-      hitProxy = addHitProxy(group, 0.11, 0.05, 0.06, 0.025);
+      hitProxy = addHitProxy(group, 0.14, 0.09, 0.11, 0.035);
       break;
     }
     case 'nichrome-wire': {
       group = buildNichromeWire(spec, mats);
-      hitProxy = addHitProxy(group, 0.18, 0.05, 0.06, 0.025);
+      hitProxy = addHitProxy(group, 0.2, 0.09, 0.1, 0.035);
       break;
     }
     case 'filter-funnel': {
       group = buildFilterFunnel(mats);
-      hitProxy = addHitProxy(group, 0.1, 0.1, 0.1, 0.05);
+      hitProxy = addHitProxy(group, 0.14, 0.13, 0.14, 0.055);
       break;
     }
     case 'reagent-bottle': {
       const res = buildReagentBottle(spec, mats);
       group = res.group;
       liquidMesh = res.liquidMesh;
-      hitProxy = addHitProxy(group, 0.08, 0.12, 0.08, 0.06);
+      hitProxy = addHitProxy(group, 0.12, 0.14, 0.12, 0.065);
       break;
     }
   }
