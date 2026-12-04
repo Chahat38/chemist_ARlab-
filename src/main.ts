@@ -37,6 +37,12 @@ function bootstrap(): void {
     onWarningHint: (message) => {
       overlayUI?.showWarningHint(message);
     },
+    onReactionTick: (progress, remainingSeconds, totalSeconds) => {
+      overlayUI?.updateReactionCountdown(progress, remainingSeconds, totalSeconds);
+    },
+    onExperimentComplete: (completedConfig) => {
+      overlayUI?.showNextPopup(completedConfig);
+    },
   });
 
   // Preload default practical so scene shaders warm up cleanly
@@ -83,6 +89,13 @@ function bootstrap(): void {
     onPlaceLab: () => {
       xrManager.placeLabAtReticle();
     },
+    onPlaceCurrentStep: () => {
+      engine.placeCurrentStepItem();
+    },
+    onNextExperiment: (nextExp) => {
+      engine.loadExperiment(nextExp);
+      overlayUI.syncExperimentUI();
+    },
     onScaleChange: (scale) => {
       xrManager.setTableScale(scale);
     },
@@ -96,7 +109,7 @@ function bootstrap(): void {
       engine.triggerHelp();
       const step = engine.getCurrentStep();
       if (step) {
-        overlayUI.showWarningHint(`Look for the pulsing teal highlight: ${step.hint}`);
+        overlayUI.showWarningHint(`Tap the glowing item, drag it, or press Place: ${step.hint}`);
       }
     },
     onRestart: () => {

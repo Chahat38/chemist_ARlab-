@@ -130,11 +130,11 @@ input[type='range'].lab-slider::-moz-range-thumb {
 .floating-label-card {
   background: rgba(11, 24, 38, 0.9);
   border: 1px solid rgba(56, 189, 248, 0.45);
-  border-radius: 8px;
-  padding: 4px 8px;
+  border-radius: 7px;
+  padding: 2.5px 6px;
   color: #f1f5f9;
-  max-width: 132px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+  max-width: 96px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
 }
 
 .floating-label-card.is-left {
@@ -151,7 +151,7 @@ input[type='range'].lab-slider::-moz-range-thumb {
   .floating-label-card {
     border-radius: 10px;
     padding: 5px 10px;
-    max-width: 196px;
+    max-width: 188px;
   }
 }
 
@@ -163,6 +163,21 @@ input[type='range'].lab-slider::-moz-range-thumb {
 .floating-label-card.is-result {
   border-color: #fbbf24;
   background: rgba(24, 28, 40, 0.94);
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.lab-modal-pop {
+  animation: modalPopIn 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

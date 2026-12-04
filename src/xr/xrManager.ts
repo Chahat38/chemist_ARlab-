@@ -91,6 +91,11 @@ export class XRSceneManager {
   private targetRotY = 0;
   private draggingId: string | null = null;
   private activePointerId: number | null = null;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private dragStartTime = 0;
+  private dragMovedPx = 0;
+  private dragIsTouch = false;
   private overlayRootEl: HTMLElement | null = null;
   private latestHitResult: XRHitTestResult | null = null;
   private labAnchor: XRAnchor | null = null;
@@ -308,13 +313,13 @@ export class XRSceneManager {
 
     this.camera.aspect = aspect;
     if (aspect < 1) {
-      // Expand vertical FOV on portrait phones so the full 0.56m bench fits horizontally
-      const horizRad = THREE.MathUtils.degToRad(56);
+      // Expand vertical FOV on portrait phones so the full bench fills the screen comfortably
+      const horizRad = THREE.MathUtils.degToRad(58);
       const vFovRad = 2 * Math.atan(Math.tan(horizRad / 2) / aspect);
-      this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(vFovRad), 48, 76);
+      this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(vFovRad), 48, 74);
       if (resetPosition) {
-        this.camera.position.set(0, 0.44, 0.84);
-        this.controls.target.set(0, 0.09, 0);
+        this.camera.position.set(0, 0.39, 0.76);
+        this.controls.target.set(0, 0.08, 0.02);
       }
     } else {
       this.camera.fov = 46;
@@ -382,7 +387,7 @@ export class XRSceneManager {
 
   private onBeforeXRSelect = (e: Event): void => {
     const target = e.target as HTMLElement | null;
-    if (this.currentScreen === 'experiment' || target?.closest('button, input, label, #learn-modal')) {
+    if (this.currentScreen === 'experiment' || target?.closest('button, input, label, #learn-modal, #next-modal')) {
       e.preventDefault();
     }
   };
@@ -428,9 +433,10 @@ export class XRSceneManager {
     if (!e.isPrimary) return;
 
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, input, label, #learn-modal, #menu-root')) return;
+    if (target?.closest('button, input, label, #learn-modal, #next-modal, #menu-root')) return;
 
-    const id = this.findTouchedProxyId(e.clientX, e.clientY, e.pointerType === 'touch');
+    const isTouch = e.pointerType === 'touch';
+    const id = this.findTouchedProxyId(e.clientX, e.clientY, isTouch);
     if (id) {
       // Prevent OrbitControls from hijacking touch drag on mobile
       e.stopPropagation();
@@ -438,6 +444,11 @@ export class XRSceneManager {
 
       this.draggingId = id;
       this.activePointerId = e.pointerId;
+      this.dragStartX = e.clientX;
+      this.dragStartY = e.clientY;
+      this.dragStartTime = performance.now();
+      this.dragMovedPx = 0;
+      this.dragIsTouch = isTouch;
       this.engine.setDragging(id);
       this.controls.enabled = false;
       labAudio.playTap();
@@ -466,6 +477,9 @@ export class XRSceneManager {
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
 
     if (e.cancelable) e.preventDefault();
+    const moveDist = Math.hypot(e.clientX - this.dragStartX, e.clientY - this.dragStartY);
+    if (moveDist > this.dragMovedPx) this.dragMovedPx = moveDist;
+
     this.updateNDC(e.clientX, e.clientY);
     const cam = this.getActiveCamera();
     _raycaster.setFromCamera(_ndc, cam);
@@ -488,9 +502,19 @@ export class XRSceneManager {
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
 
     const id = this.draggingId;
+    const isQuickTap = this.dragMovedPx < 14 && performance.now() - this.dragStartTime < 420;
+    const forgivingMobile = this.dragIsTouch || this.isMobile;
     this.draggingId = null;
     this.activePointerId = null;
-    this.engine.tryDrop(id);
+
+    const step = this.engine.getCurrentStep();
+    if (isQuickTap && step?.dragApparatusId === id) {
+      // Beginner-friendly tap-to-place: tapping the active item smoothly places it in the glowing box
+      this.engine.placeCurrentStepItem();
+    } else {
+      this.engine.tryDrop(id, forgivingMobile);
+    }
+
     if (!this.xrSession) {
       this.controls.enabled = true;
     }

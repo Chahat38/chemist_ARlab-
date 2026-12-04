@@ -13,6 +13,8 @@ import { labAudio } from '../utils/audio.ts';
 export interface EngineCallbacks {
   onStateChange: () => void;
   onWarningHint: (message: string) => void;
+  onReactionTick?: (progress: number, remainingSeconds: number, totalSeconds: number) => void;
+  onExperimentComplete?: (config: ExperimentConfig) => void;
 }
 
 const _fromColor = new THREE.Color();
@@ -187,20 +189,113 @@ export class ExperimentEngine {
     const hoverY = inst.spec.kind === 'delivery-tube' ? 0.04 : Math.max(localPos.y, 0.02);
     inst.group.position.set(localPos.x, hoverY, localPos.z);
 
+    // Subtle magnetic assist toward target when dragging the active step's item close to the box
+    const step = this.getCurrentStep();
+    if (step?.dragApparatusId === id) {
+      const snapRadius = (step.snapRadius ?? 0.12) * 1.35;
+      const horizDist = Math.hypot(
+        inst.group.position.x - inst.targetPos.x,
+        inst.group.position.z - inst.targetPos.z
+      );
+      if (horizDist < snapRadius) {
+        const pull = (1 - horizDist / snapRadius) * 0.42;
+        inst.group.position.x = THREE.MathUtils.lerp(inst.group.position.x, inst.targetPos.x, pull);
+        inst.group.position.z = THREE.MathUtils.lerp(inst.group.position.z, inst.targetPos.z, pull);
+      }
+    }
+
     // If dragging delivery tube near its target, gently stand it upright for intuitive alignment
     if (inst.spec.kind === 'delivery-tube') {
       const dist = inst.group.position.distanceTo(inst.targetPos);
-      const t = THREE.MathUtils.clamp(1 - dist / 0.26, 0, 1);
+      const t = THREE.MathUtils.clamp(1 - dist / 0.28, 0, 1);
       inst.group.rotation.x = THREE.MathUtils.lerp(-Math.PI / 2, 0, t);
       inst.group.position.y = THREE.MathUtils.lerp(0.03, 0, t);
-    } else if (inst.spec.kind === 'boiling-tube' || inst.spec.kind === 'evaporating-dish' || inst.spec.kind === 'beaker' || inst.spec.kind === 'nichrome-wire') {
+    } else if (
+      inst.spec.kind === 'boiling-tube' ||
+      inst.spec.kind === 'evaporating-dish' ||
+      inst.spec.kind === 'beaker' ||
+      inst.spec.kind === 'nichrome-wire'
+    ) {
       const dist = inst.group.position.distanceTo(inst.targetPos);
-      const t = THREE.MathUtils.clamp(1 - dist / 0.22, 0, 1);
+      const t = THREE.MathUtils.clamp(1 - dist / 0.24, 0, 1);
       inst.group.position.y = THREE.MathUtils.lerp(0.025, inst.targetPos.y, t);
     }
   }
 
-  public tryDrop(id: string): 'snapped' | 'wrong-step' | 'miss' {
+  private commitSnap(inst: ApparatusInstance, step: ExperimentStep): void {
+    inst.placed = true;
+    this.rebuildHitProxiesCache();
+    inst.snapAnim = {
+      from: inst.group.position.clone(),
+      to: inst.targetPos.clone(),
+      fromRotY: inst.group.rotation.y,
+      toRotY: inst.targetRotY,
+      progress: 0,
+    };
+
+    // Hide bench support ring on boiling tube once mounted in clamp
+    inst.group.traverse((child) => {
+      if (child.userData.benchRing) {
+        child.visible = false;
+      }
+    });
+
+    if (inst.spec.kind === 'matchbox') {
+      labAudio.playIgnition();
+      labAudio.haptic([16, 28, 22]);
+      this.flameEffect.setActive(true);
+      this.matchReturnTimer = 0.65;
+    } else {
+      labAudio.playSuccess();
+      labAudio.haptic([12, 22, 14]);
+    }
+
+    if (step.flameColor !== undefined) {
+      this.flameEffect.setTint(step.flameColor);
+    }
+
+    if (step.triggerReaction) {
+      this.activateReactionEffects();
+    }
+
+    this.helpActive = false;
+    this.stepIndex++;
+    this.autoAdvanceTimer = 0;
+
+    const nextStep = this.getCurrentStep();
+    if (nextStep?.flameColor !== undefined) {
+      this.flameEffect.setTint(nextStep.flameColor);
+    }
+    if (nextStep?.triggerReaction) {
+      this.activateReactionEffects();
+    }
+    if (nextStep?.autoAdvanceSeconds) {
+      this.callbacks.onReactionTick?.(0, nextStep.autoAdvanceSeconds, nextStep.autoAdvanceSeconds);
+    }
+
+    if (!nextStep) {
+      this.completed = true;
+      labAudio.playComplete();
+      labAudio.haptic([18, 35, 28]);
+      this.callbacks.onExperimentComplete?.(this.config);
+    }
+
+    this.syncStepGuide();
+    this.callbacks.onStateChange();
+  }
+
+  public placeCurrentStepItem(): boolean {
+    if (this.completed) return false;
+    const step = this.getCurrentStep();
+    if (!step?.dragApparatusId) return false;
+    const inst = this.instances.get(step.dragApparatusId);
+    if (!inst || inst.placed) return false;
+    this.draggingId = null;
+    this.commitSnap(inst, step);
+    return true;
+  }
+
+  public tryDrop(id: string, forgivingMobile = false): 'snapped' | 'wrong-step' | 'miss' {
     const inst = this.instances.get(id);
     const step = this.getCurrentStep();
     this.draggingId = null;
@@ -214,82 +309,29 @@ export class ExperimentEngine {
       const targetInst = step.dragApparatusId ? this.instances.get(step.dragApparatusId) : undefined;
       this.callbacks.onWarningHint(
         targetInst
-          ? `Follow step order: drag ${targetInst.spec.label} first.`
+          ? `Follow step order: tap or drag ${targetInst.spec.label} first.`
           : 'Complete the current step first.'
       );
       return 'wrong-step';
     }
 
-    const snapRadius = step.snapRadius ?? 0.12;
+    const baseRadius = step.snapRadius ?? 0.12;
+    const snapRadius = forgivingMobile ? baseRadius * 1.55 : baseRadius * 1.15;
     const dist = inst.group.position.distanceTo(inst.targetPos);
     // Also check XZ horizontal distance so height differences during tabletop drag remain forgiving
     const dx = inst.group.position.x - inst.targetPos.x;
     const dz = inst.group.position.z - inst.targetPos.z;
     const horizDist = Math.hypot(dx, dz);
 
-    if (dist <= snapRadius || horizDist <= snapRadius * 0.92) {
-      inst.placed = true;
-      this.rebuildHitProxiesCache();
-      inst.snapAnim = {
-        from: inst.group.position.clone(),
-        to: inst.targetPos.clone(),
-        fromRotY: inst.group.rotation.y,
-        toRotY: inst.targetRotY,
-        progress: 0,
-      };
-
-      // Hide bench support ring on boiling tube once mounted in clamp
-      inst.group.traverse((child) => {
-        if (child.userData.benchRing) {
-          child.visible = false;
-        }
-      });
-
-      if (inst.spec.kind === 'matchbox') {
-        labAudio.playIgnition();
-        labAudio.haptic([16, 28, 22]);
-        this.flameEffect.setActive(true);
-        this.matchReturnTimer = 0.65;
-      } else {
-        labAudio.playSuccess();
-        labAudio.haptic([12, 22, 14]);
-      }
-
-      if (step.flameColor !== undefined) {
-        this.flameEffect.setTint(step.flameColor);
-      }
-
-      if (step.triggerReaction) {
-        this.activateReactionEffects();
-      }
-
-      this.helpActive = false;
-      this.stepIndex++;
-      this.autoAdvanceTimer = 0;
-
-      const nextStep = this.getCurrentStep();
-      if (nextStep?.flameColor !== undefined) {
-        this.flameEffect.setTint(nextStep.flameColor);
-      }
-      if (nextStep?.triggerReaction) {
-        this.activateReactionEffects();
-      }
-
-      if (!nextStep) {
-        this.completed = true;
-        labAudio.playComplete();
-        labAudio.haptic([18, 35, 28]);
-      }
-
-      this.syncStepGuide();
-      this.callbacks.onStateChange();
+    if (dist <= snapRadius || horizDist <= snapRadius) {
+      this.commitSnap(inst, step);
       return 'snapped';
     }
 
     inst.shakeTimer = 0.45;
     labAudio.playError();
     labAudio.haptic(30);
-    this.callbacks.onWarningHint('Drop it inside the glowing teal destination box.');
+    this.callbacks.onWarningHint('Drop closer to the glowing box — or tap the item / Place button.');
     return 'miss';
   }
 
@@ -417,26 +459,30 @@ export class ExperimentEngine {
       }
     }
 
-    // Auto-advance reaction observation step
+    // Auto-advance reaction observation step (5s countdown)
     const step = this.getCurrentStep();
     if (step?.autoAdvanceSeconds && !this.completed) {
       this.autoAdvanceTimer += dt;
       this.reactionProgress = THREE.MathUtils.clamp(this.autoAdvanceTimer / step.autoAdvanceSeconds, 0, 1);
       this.applyReactionLerp(this.reactionProgress);
+      const remaining = Math.max(0, step.autoAdvanceSeconds - this.autoAdvanceTimer);
+      this.callbacks.onReactionTick?.(this.reactionProgress, remaining, step.autoAdvanceSeconds);
 
       if (this.autoAdvanceTimer >= step.autoAdvanceSeconds) {
+        this.applyReactionLerp(1);
         this.stepIndex++;
         if (this.stepIndex >= this.config.steps.length) {
           this.completed = true;
           labAudio.playComplete();
           labAudio.haptic([18, 35, 28]);
+          this.callbacks.onExperimentComplete?.(this.config);
         }
         this.syncStepGuide();
         this.callbacks.onStateChange();
       }
-    } else if (this.reactionActive && this.reactionProgress < 0.25) {
+    } else if (this.reactionActive && this.reactionProgress < 0.18) {
       // Subtle early transition as soon as reaction triggers
-      this.reactionProgress = Math.min(0.25, this.reactionProgress + dt * 0.12);
+      this.reactionProgress = Math.min(0.18, this.reactionProgress + dt * 0.12);
       this.applyReactionLerp(this.reactionProgress);
     }
 

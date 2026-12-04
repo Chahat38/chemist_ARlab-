@@ -101,7 +101,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         hint: 'Ammonium chloride sublimes into gas and recrystallizes on the cooler funnel.',
         chemistryInfo: 'Hot NH4Cl vapor cools on the upper glass wall, forming pure white sublimate crystals.',
         triggerReaction: true,
-        autoAdvanceSeconds: 6.5,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -189,7 +189,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         chemistryInfo: 'Each metal cation has a unique atomic emission fingerprint.',
         triggerReaction: true,
         flameColor: 0x10e898,
-        autoAdvanceSeconds: 5.5,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -295,7 +295,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         chemistryInfo: 'Ethanol combustion produces CO2 and water vapor cleanly.',
         triggerReaction: true,
         flameColor: 0x38bdf8,
-        autoAdvanceSeconds: 5.5,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -386,7 +386,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         hint: 'Iron filings have been extracted cleanly by the magnetic field.',
         chemistryInfo: 'Mixtures retain the individual physical properties of their components.',
         triggerReaction: true,
-        autoAdvanceSeconds: 4.0,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -492,7 +492,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         hint: 'Watch steam rise as the liquid level drops.',
         chemistryInfo: 'As the solution saturates, cubic NaCl crystals precipitate out.',
         triggerReaction: true,
-        autoAdvanceSeconds: 6.0,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -614,7 +614,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         hint: 'Golden-brown sand stays dry in the dish.',
         chemistryInfo: 'Pure white naphthalene flakes collect inside the cool glass cone.',
         triggerReaction: true,
-        autoAdvanceSeconds: 6.0,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -718,7 +718,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         hint: 'Steam exits the mouth as water of crystallization leaves.',
         chemistryInfo: 'Without water ligands, Cu2+ d-orbitals stop absorbing red light.',
         triggerReaction: true,
-        autoAdvanceSeconds: 6.5,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -810,7 +810,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         hint: 'Insoluble copper(II) hydroxide settles as a dense blue solid.',
         chemistryInfo: 'Double displacement swaps ions to create an insoluble solid.',
         triggerReaction: true,
-        autoAdvanceSeconds: 4.5,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -944,7 +944,7 @@ export const EXPERIMENTS: ExperimentConfig[] = [
         hint: 'Green CuCO3 turns black while CO2 bubbles turn limewater cloudy.',
         chemistryInfo: 'CO2 gas travels through the delivery tube and precipitates white CaCO3.',
         triggerReaction: true,
-        autoAdvanceSeconds: 7.5,
+        autoAdvanceSeconds: 5,
       },
     ],
     result: {
@@ -972,4 +972,10 @@ export const EXPERIMENTS: ExperimentConfig[] = [
 
 export function getExperimentById(id: string): ExperimentConfig {
   return EXPERIMENTS.find((e) => e.id === id) ?? EXPERIMENTS[EXPERIMENTS.length - 1];
+}
+
+export function getNextExperiment(currentId: string): ExperimentConfig {
+  const idx = EXPERIMENTS.findIndex((e) => e.id === currentId);
+  if (idx === -1) return EXPERIMENTS[0];
+  return EXPERIMENTS[(idx + 1) % EXPERIMENTS.length];
 }
